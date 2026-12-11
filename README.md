@@ -1,7 +1,11 @@
 # DocxClean MD
 
+**Română** · [Русский](docs/README.ru.md) · Documentație completă: [RO](docs/README.ro.md) · [RU](docs/README.ru.md)
+
 Curățare și standardizare documente Word (.docx) generate cu AI sau python-docx,
 după standardul academic din Republica Moldova.
+
+![Fereastra principală DocxClean MD](docs/images/main-window.png)
 
 ## Funcții
 
@@ -161,6 +165,8 @@ tests\testeaza_standard.py      test editare după standard
 tests\verifica_rapid.py         verificare rapidă de regresie
                                 (3 verificări așteaptă actualizare la
                                 comportamentul curent al aplicației)
+docs\                           documentație RO/RU + capturi de ecran
+                                (instalare, „ce aveți voie / ce nu trebuie atins”)
 docxclean_settings.example.json model gol de setări (fără date personale)
 ```
 

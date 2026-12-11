@@ -1,0 +1,188 @@
+# DocxClean MD — documentație (RO)
+
+**Română** · [Русский](README.ru.md)
+
+Curățare și standardizare documente Word (.docx) generate cu AI sau
+python-docx, după standardul academic din Republica Moldova.
+
+![Fereastra principală DocxClean MD](images/main-window.png)
+
+## Funcții
+
+- Curățare „AI slop” & XML (culori, umbrire, markdown, caractere invizibile);
+- **Scanare AI fără modificări** (butonul „Scanează urme AI”) + curățare
+  profundă a invizibilelor/ascunselor (comutatorul „Șterge
+  invizibile/ascunse AI + revizii”);
+- Standard academic RM: A4, Times New Roman 12 pt, interlat 1.5, alineat
+  1.25 cm, titluri H1/H2/H3 numerotate (fără „Capitol/Subcapitol”), TOC
+  automat, numerotare pagini jos/centru (pagina de titlu fără număr), cod
+  Courier New 10 pt, limba ro-RO, bibliografie cu indent suspendat;
+- **Generator foaie de titlu** (butonul „Generează foaia de titlu”).
+
+Descrierea detaliată a detectării AI este în
+[README-ul principal](../README.md).
+
+> Notă onestă: curățarea elimină urme **tehnice** (invizibile, metadate,
+> revizii). Nu garantează niciun scor la detectoare AI — acestea judecă
+> stilul textului — și nu înlocuiește obligația de a declara folosirea
+> instrumentelor AI acolo unde regulamentul o cere.
+
+## Instalare
+
+### Varianta A — program gata făcut (fără Python)
+
+1. Descărcați din **Releases** pe GitHub installerul
+   `Setup_DocxCleanMD.exe` (instalare clasică Next → Next → Finish) sau
+   executabilul portabil `DocxCleanMD.exe` (un singur fișier, Python nu
+   este necesar).
+2. Rulați programul — necesită Windows 10/11 x64.
+3. La prima pornire, lângă program se creează fișierul local de setări
+   `docxclean_settings.json`. Câmpurile foii de titlu sunt inițial goale —
+   completați-le o singură dată, se salvează automat.
+
+### Varianta B — din sursă
+
+Necesită Python 3.10+ (la instalare bifați „Add Python to PATH”):
+
+```
+git clone https://github.com/dudnicalexandru215/DocxCleanMD.git
+cd DocxCleanMD
+pip install -r requirements.txt
+python main.py
+```
+
+Arhiva ZIP a repo-ului (Code → Download ZIP) este și ea potrivită, dar
+pentru actualizări este mai comod `git pull`.
+
+### Build .exe și installer
+
+```
+build.bat
+```
+
+produce `dist\DocxCleanMD.exe`. Installerul Inno Setup:
+`installer\installer.iss` (după `build.bat`) →
+`Output\Setup_DocxCleanMD.exe`.
+
+## Utilizare
+
+1. Trageți fișierul `.docx` în fereastra programului sau apăsați zona de
+   selectare.
+2. Configurați comutatoarele (curățare AI, curățare profundă, standard RM,
+   TOC automat) și presetul de margini.
+3. Pentru verificare fără modificări apăsați „Scanează urme AI” — se
+   deschide un raport text copiabil / salvabil.
+4. Apăsați „Curăță documentul”. **Fișierul original nu se modifică** —
+   lângă el se creează `<nume>_Curat.docx`.
+
+## Ce aveți voie să modificați / Ce nu trebuie atins
+
+### Utilizatorului programului
+
+✅ **Aveți voie:**
+
+- să schimbați presetul de margini, comutatoarele de curățare și textul de
+  antet (header);
+- să completați câmpurile foii de titlu — se salvează doar local;
+- să editați liber documentul primit `*_Curat.docx`;
+- să ștergeți `docxclean_settings.json` — aplicația îl recreează
+  (se resetează doar valorile salvate).
+
+❌ **Nu trebuie atins / nu se recomandă:**
+
+- să așteptați rescrierea fișierului `.docx` original — se creează mereu
+  copia `*_Curat.docx`;
+- să editați `.exe`-ul (este un fișier compilat; modificările se fac doar
+  în sursă);
+- să dezinstalați manual programul din folder — folosiți „Programe
+  instalate” în Windows (installerul șterge și fișierul de setări de lângă
+  exe).
+
+### Dezvoltatorului / celui care face fork repo-ului
+
+✅ **Aveți voie și este indicat:**
+
+- să modificați logica în `main.py`, să adăugați verificări în `tests\`;
+- să schimbați imaginea aplicației: puneți una nouă în
+  `assets\icon.png` și recompilați — iconurile `assets\icon.ico`,
+  `assets\img_small.png` se generează cu `tools\make_icon.py`, nu se
+  editează manual;
+- să adăugați dependențe în `requirements.txt`;
+- să actualizați documentația din `docs\` și capturile din
+  `docs\images\`.
+
+❌ **Nu trebuie atins / nu va fi comis:**
+
+- `dist\`, `build\`, `Output\`, `__pycache__\`, `node_modules\` — artefacte
+  generate (deja în `.gitignore`); .exe-urile se publică prin GitHub
+  Releases, nu în repo;
+- `docxclean_settings.json` — conține date personale de pe foaia de titlu
+  (nume, grupă etc.); în repo rămâne doar modelul gol
+  `docxclean_settings.example.json`;
+- ieșirile testelor (`tests\02_test_rulare\`, `tests\03_raport\`,
+  `tests\_ai_detect_rulare\`, `tests\_standard_rulare\`) — se recreează la
+  fiecare rulare, iar raportul conține căi absolute;
+- fixturele `tests\01_intrari\*.docx` editate manual — regenerați-le cu
+  `tests\genereaza_documente_ai.py`;
+- parole, tokeni, chei API sau date personale în cod.
+
+## Preseturi de margini (A4)
+
+Ordinea valorilor: stânga / dreapta / sus / jos, în milimetri.
+
+| Preset | Stânga | Dreapta | Sus | Jos |
+|---|---|---|---|---|
+| **Colegiul Tehnic Feroviar (30/20/20/10) — implicit** | 30 mm | 10 mm | 20 mm | 20 mm |
+| Universal (25/15/20/20) | 25 mm | 15 mm | 20 mm | 20 mm |
+| USM/CNAA (30/15/25/25) | 30 mm | 15 mm | 25 mm | 25 mm |
+
+Presetul selectat se salvează în JSON și se restaurează la următoarea
+pornire.
+
+## Foaia de titlu
+
+Structură conformă «Model Raport proiect», IP Colegiul Tehnic Feroviar
+din Bălți: TNR 14 pt, bold, centrat, interlat single; după foaia de
+titlu — page break; pagina de titlu nu se numerotează. Dacă documentul
+conține deja o foaie de titlu, aplicația cere confirmare înainte de
+înlocuire. Câmpurile completate ultima dată (cu excepția „Nota”) se
+salvează în setările locale.
+
+## Setări (config JSON)
+
+Fișier: `docxclean_settings.json` — lângă exe/script, altfel în
+`%APPDATA%\DocxCleanMD\`. Chei: `margin_preset` („ctf” / „universal” /
+„usm”), `header_text`, `deep_ai` (curățare profundă AI on/off) și `title`
+(tema, efectuat, grupa, specialitatea, calificarea, verificat). Fișierul
+este local și **nu se versionează** (vezi mai sus); modelul fără date
+personale este `docxclean_settings.example.json`.
+
+## Structura proiectului
+
+```
+main.py                         aplicația (GUI + procesarea .docx)
+build.bat                       build PyInstaller (onefile)
+DocxCleanMD.spec                specificația PyInstaller
+requirements.txt                dependențe runtime
+assets\                         icon.png (sursă), icon.ico, img_small.png
+tools\make_icon.py              generează iconurile din assets\icon.png
+tools\js-icon\                  converter JS vechi (alternativă fără Pillow)
+installer\installer.iss         script Inno Setup
+tests\                          teste + fixture-uri (01_intrari\)
+docs\                           această documentație (RO/RU) + capturi
+docxclean_settings.example.json model gol de setări
+```
+
+## Teste
+
+```
+python tests\genereaza_documente_ai.py   # regenerarea fixture-urilor
+python tests\ruleaza_teste.py            # rularea aplicației peste fixture-uri + raport
+python tests\testeaza_ai_detect.py       # scanare/curățare AI profundă
+python tests\testeaza_standard.py        # editare după standard
+python tests\verifica_rapid.py           # verificare rapidă (3 verificări de actualizat)
+```
+
+## Licență
+
+MIT — vezi [LICENSE](../LICENSE).
