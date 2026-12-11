@@ -1,0 +1,18 @@
+* text=auto
+
+*.py text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+*.spec text eol=lf
+*.js text eol=lf
+*.bat text eol=crlf
+*.iss text eol=crlf
+*.gitignore text eol=lf
+*.gitattributes text eol=lf
+
+*.png binary
+*.ico binary
+*.jpg binary
+*.docx binary
+*.exe binary
