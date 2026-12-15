@@ -22,3 +22,6 @@ ignore = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
+# doar test_*.py; scripturile vechi (testeaza_*, ruleaza_*) rulează prin test_scripts.py
+python_files = ["test_*.py"]

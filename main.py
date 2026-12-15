@@ -4704,7 +4704,7 @@ class DocxCleanApp:
         self._title_q = queue.Queue()   # firul foii de titlu -> principal
         self._scan_working = False
         self.cfg = load_config()   # setări persistente (JSON)
-        # starea interfeței — declarată aici, nu creată „din mers” cu getattr
+        # starea interfeței se declară aici, nu se creează „din mers” cu getattr
         self._working = False       # curățare / foaie de titlu în curs
         self.last_output = None     # ultimul fișier salvat (butonul „Deschide folderul”)
         self._arrow_phase = 0
@@ -4910,7 +4910,7 @@ class DocxCleanApp:
         try:
             if self.root.state() == "iconic" or self.file_path:
                 # fereastra minimizată sau fișier deja ales: animația nu se
-                # vede / nu mai invită la drop — nu consumăm CPU degeaba
+                # vede / nu mai invită la drop, deci nu consumăm CPU degeaba
                 self.root.after(500, self._animate_arrow)
                 return
             self._arrow_phase = self._arrow_phase + 1
