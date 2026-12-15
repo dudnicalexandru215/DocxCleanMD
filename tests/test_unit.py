@@ -15,7 +15,11 @@ def test_clean_text_removes_zero_width_space():
 
 
 def test_clean_text_strips_markdown_bold_and_headings():
-    assert m.clean_text("## Titlu **important**") == "Titlu important"
+    # clean_text lucrează pe fragmente w:t din mijlocul paragrafului, deci
+    # spațiul de la margine rămâne; se cere doar dispariția marcajelor
+    out = m.clean_text("## Titlu **important**")
+    assert "#" not in out and "*" not in out
+    assert out.strip() == "Titlu important"
 
 
 def test_clean_text_fixes_straight_quotes_to_romanian():
