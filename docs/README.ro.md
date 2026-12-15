@@ -11,8 +11,8 @@ python-docx, după standardul academic din Republica Moldova.
 
 - Curățare „AI slop” & XML (culori, umbrire, markdown, caractere invizibile);
 - **Scanare AI fără modificări** (butonul „Scanează urme AI”) + curățare
-  profundă a invizibilelor/ascunselor (comutatorul „Șterge
-  invizibile/ascunse AI + revizii”);
+  profundă a invizibilelor/ascunselor (comutatorul „Șterge și textul
+  invizibil/ascuns și reviziile” din „Setări avansate”);
 - Standard academic RM: A4, Times New Roman 12 pt, interlat 1.5, alineat
   1.25 cm, titluri H1/H2/H3 numerotate (fără „Capitol/Subcapitol”), TOC
   automat, numerotare pagini jos/centru (pagina de titlu fără număr), cod
@@ -66,14 +66,20 @@ produce `dist\DocxCleanMD.exe`. Installerul Inno Setup:
 
 ## Utilizare
 
-1. Trageți fișierul `.docx` în fereastra programului sau apăsați zona de
-   selectare.
-2. Configurați comutatoarele (curățare AI, curățare profundă, standard RM,
-   TOC automat) și presetul de margini.
-3. Pentru verificare fără modificări apăsați „Scanează urme AI” — se
-   deschide un raport text copiabil / salvabil.
-4. Apăsați „Curăță documentul”. **Fișierul original nu se modifică** —
-   lângă el se creează `<nume>_Curat.docx`.
+1. Trageți unul sau mai multe fișiere `.docx` în fereastră, apăsați zona de
+   selectare sau Ctrl+O. Fișierele apar într-o listă, fiecare cu starea lui.
+2. Alegeți presetul de margini. Comutatoarele (curățare AI, curățare
+   profundă, standard RM, cuprins automat), textul din antet și tema
+   interfeței (luminoasă, întunecată sau ca sistemul) sunt în „Setări avansate”.
+3. Pentru verificare fără modificări apăsați „Scanează urme AI”. Fereastra
+   raportului arată nivelul de risc (scăzut, mediu, ridicat), iar raportul
+   complet se deschide la cerere și se poate copia sau salva ca .txt.
+4. Apăsați „Curăță documentul” sau Enter. În timpul procesării se vede pasul
+   curent, iar „Anulează” oprește procesarea după pasul în curs.
+   **Fișierul original nu se modifică**: lângă el se creează `<nume>_Curat.docx`.
+5. După curățare apare lista „ce s-a schimbat” (caractere invizibile
+   eliminate, titluri numerotate, cuprins inserat etc.) și linkurile
+   „Deschide documentul” și „Arată în folder”. Esc închide orice dialog.
 
 ## Ce aveți voie să modificați / Ce nu trebuie atins
 
@@ -146,14 +152,18 @@ din Bălți: TNR 14 pt, bold, centrat, interlat single; după foaia de
 titlu — page break; pagina de titlu nu se numerotează. Dacă documentul
 conține deja o foaie de titlu, aplicația cere confirmare înainte de
 înlocuire. Câmpurile completate ultima dată (cu excepția „Nota”) se
-salvează în setările locale.
+salvează în setările locale. Câmpurile „Instituția”, „Tipul lucrării”,
+„Subtitlu”, „Orașul” și „Anul” au valori implicite pentru Colegiul Tehnic
+Feroviar și se pot schimba pentru alte instituții. În dreapta formularului
+se vede previzualizarea paginii înainte de inserare.
 
 ## Setări (config JSON)
 
 Fișier: `docxclean_settings.json` — lângă exe/script, altfel în
 `%APPDATA%\DocxCleanMD\`. Chei: `margin_preset` („ctf” / „universal” /
 „usm”), `header_text`, `deep_ai` (curățare profundă AI on/off) și `title`
-(tema, efectuat, grupa, specialitatea, calificarea, verificat). Fișierul
+(instituția, tipul lucrării, tema, efectuat, grupa etc.), `appearance`
+(`system` / `light` / `dark`). Fișierul
 este local și **nu se versionează** (vezi mai sus); modelul fără date
 personale este `docxclean_settings.example.json`.
 
@@ -191,7 +201,8 @@ python tests\genereaza_documente_ai.py   # regenerarea fixture-urilor
 python tests\ruleaza_teste.py            # rularea aplicației peste fixture-uri + raport
 python tests\testeaza_ai_detect.py       # scanare/curățare AI profundă
 python tests\testeaza_standard.py        # editare după standard
-python tests\verifica_rapid.py           # verificare rapidă (3 verificări de actualizat)
+python tests\verifica_rapid.py           # verificare rapidă de regresie
+python -m pytest                         # toate testele de mai sus + teste unitare și GUI
 ```
 
 ## Licență

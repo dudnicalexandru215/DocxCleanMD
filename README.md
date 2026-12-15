@@ -11,16 +11,20 @@ după standardul academic din Republica Moldova.
 
 - Curățare „AI slop” & XML (culori, umbrire, markdown, caractere invizibile)
 - **Scanare AI fără modificări** (butonul „Scanează urme AI”) + curățare profundă
-  a invizibilelor/ascunselor (comutatorul „Șterge invizibile/ascunse AI + revizii”)
+  a invizibilelor/ascunselor (comutatorul „Șterge și textul invizibil/ascuns și
+  reviziile” din „Setări avansate”)
 - Standard academic RM: A4, Times New Roman 12 pt, interlat 1.5, alineat 1.25 cm,
   titluri H1/H2/H3 numerotate (fără „Capitol/Subcapitol”), TOC automat,
   numerotare pagini jos/centru (pagina de titlu fără număr), cod Courier New 10 pt,
   limba ro-RO, bibliografie cu indent suspendat
-- **Generator foaie de titlu** (buton „Generează foaia de titlu”)
+- **Generator foaie de titlu** (butonul „Foaia de titlu”, cu previzualizare)
+- Mai multe documente deodată, progres pe pași cu anulare, lista „ce s-a
+  schimbat” după curățare, temă luminoasă/întunecată; detalii în
+  [docs/README.ro.md](docs/README.ro.md#utilizare)
 
 ## Detectare și curățare AI: invizibile și ascunse
 
-Butonul **„Scanează urme AI (fără modificări)”** deschide documentul doar pentru
+Butonul **„Scanează urme AI”** (fără modificări) deschide documentul doar pentru
 citire și arată un raport (copiabil / salvabil ca `.txt`):
 
 - **caractere invizibile Unicode**, pe categorii cu exemple de context: ZWSP,
@@ -116,13 +120,17 @@ conține deja o foaie de titlu („Ministerul Educației…” / „IP Colegiul�
 aplicația cere confirmare înainte de înlocuire.
 
 Câmpurile completate ultima dată (cu excepția „Nota”) se salvează în configul JSON.
+„Instituția”, „Tipul lucrării”, „Subtitlu”, „Orașul” și „Anul” au valori
+implicite pentru Colegiul Tehnic Feroviar și se pot schimba; formularul
+arată previzualizarea paginii înainte de inserare.
 
 ## Setări (config JSON)
 
 Fișier: `docxclean_settings.json` — lângă exe/script, altfel în
 `%APPDATA%\DocxCleanMD\`. Chei: `margin_preset` („ctf” / „universal” / „usm”),
-`header_text`, `deep_ai` (curățare profundă AI on/off) și `title` (tema,
-efectuat, grupa, specialitatea, calificarea, verificat).
+`header_text`, `deep_ai` (curățare profundă AI on/off), `appearance`
+(`system` / `light` / `dark`) și `title` (instituția, tipul lucrării, tema,
+efectuat, grupa etc.).
 
 Fișierul de setări este **local și nu se versionează** (conține datele
 completate de utilizator pe foaia de titlu) — este în `.gitignore`. Modelul
@@ -174,8 +182,7 @@ tests\ruleaza_teste.py          rularea aplicației peste fixture-uri + raport
 tests\testeaza_ai_detect.py     test scanare/curățare AI profundă
 tests\testeaza_standard.py      test editare după standard
 tests\verifica_rapid.py         verificare rapidă de regresie
-                                (3 verificări așteaptă actualizare la
-                                comportamentul curent al aplicației)
+tests\test_*.py                 teste pytest (unitare, GUI, scripturile de mai sus)
 docs\                           documentație RO/RU + capturi de ecran
                                 (instalare, „ce aveți voie / ce nu trebuie atins”)
 docxclean_settings.example.json model gol de setări (fără date personale)

@@ -127,8 +127,11 @@ for i, el in enumerate(children):
     has_toc = has_toc or any("TOC" in (it.text or "") for it in el.iter(qn("w:instrText")))
     if toc_pos is None and has_toc:
         toc_pos = i
-_between = [("".join(t.text or "" for t in el.iter(qn("w:t")))[:25] or el.tag.split("}")[1])
-            for el in children[(brk_pos or 0) + 1:(toc_pos or 0)]]
+def _short(el):
+    txt = "".join(t.text or "" for t in el.iter(qn("w:t")))[:18] or el.tag.split("}")[1]
+    brk = any(br.get(qn("w:type")) == "page" for br in el.iter(qn("w:br")))
+    return f"{txt}{'[BR]' if brk else ''}"
+_between = [f"{i}:{_short(el)}" for i, el in enumerate(children[:(toc_pos or 0)]) if i >= 12]
 check("TOC după page-break-ul titlului", toc_pos is not None and brk_pos is not None and brk_pos < toc_pos <= brk_pos + 2,
       (brk_pos, toc_pos, _between))
 
