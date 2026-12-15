@@ -46,9 +46,30 @@ def save_document(doc, src_path: str) -> str:
         f"Nu pot salva {out_path}: fișierul este deschis în Word sau este protejat la scriere.")
 
 
+class OperationCancelled(Exception):
+    """Utilizatorul a apăsat „Anulează” între doi pași ai procesării."""
+
+
+# pașii afișați în bara de progres: (cheie, text pentru utilizator)
+PROGRESS_STEPS = [
+    ("open", "Deschid documentul"),
+    ("ai", "Curăț urmele AI"),
+    ("rm", "Aplic standardul academic RM"),
+    ("save", "Salvez rezultatul"),
+]
+
+
 def process_document(src_path: str, do_ai: bool, do_rm: bool,
                      strict=False, add_toc=True, preset=None, header_text=None,
-                     deep_ai: bool = True, stats=None) -> str:
+                     deep_ai: bool = True, stats=None, progress=None) -> str:
+    """progress (opțional): funcție apelată cu cheia pasului din PROGRESS_STEPS
+    înainte de fiecare pas. Poate arunca OperationCancelled ca să oprească
+    procesarea; fișierul sursă rămâne neatins, rezultatul nu se salvează."""
+    def _step(key):
+        if progress is not None:
+            progress(key)
+
+    _step("open")
     if not os.path.isfile(src_path):
         raise ValueError(f"Fișierul nu există: {src_path}")
 
@@ -75,10 +96,13 @@ def process_document(src_path: str, do_ai: bool, do_rm: bool,
         except Exception:
             stats["invisible_before"] = None
     if do_ai:
+        _step("ai")
         clean_ai_slop(doc, deep_ai=deep_ai, stats=stats)
     if do_rm:
+        _step("rm")
+        rm_stats = stats.setdefault("rm", {}) if stats is not None else None
         apply_rm_standard(doc, strict=strict, add_toc=add_toc, preset=preset,
-                          header_text=header_text)
+                          header_text=header_text, stats=rm_stats)
     if not do_ai and not do_rm:
         raise ValueError("Selectează cel puțin o opțiune de curățare.")
     if stats is not None and do_ai and deep_ai and stats.get("invisible_before") is not None:
@@ -89,15 +113,16 @@ def process_document(src_path: str, do_ai: bool, do_rm: bool,
         except Exception:
             log.debug("ignorat", exc_info=True)
 
+    _step("save")
     return save_document(doc, src_path)
 
 
 def process_document_with_stats(src_path: str, do_ai: bool, do_rm: bool,
                                 strict=False, add_toc=True, preset=None,
-                                header_text=None, deep_ai: bool = True):
-    """Ca process_document, dar returnează și statistica curățării profunde AI."""
+                                header_text=None, deep_ai: bool = True, progress=None):
+    """Ca process_document, dar returnează și statistica modificărilor."""
     stats = {}
     out = process_document(src_path, do_ai, do_rm, strict=strict, add_toc=add_toc,
                            preset=preset, header_text=header_text,
-                           deep_ai=deep_ai, stats=stats)
+                           deep_ai=deep_ai, stats=stats, progress=progress)
     return out, stats

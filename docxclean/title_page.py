@@ -9,7 +9,7 @@ from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 from docx.text.paragraph import Paragraph
 
-from .config import FONT_MAIN, LANG_RO, TITLE_PAGE_STYLE, XML_SPACE, log
+from .config import FONT_MAIN, LANG_RO, TITLE_DEFAULTS, TITLE_PAGE_STYLE, XML_SPACE, log
 from .pipeline import save_document
 from .rm_standard import _is_title_page_text, _make_page_break_para, _para_full_text, heading_level
 from .xml_utils import _ensure_rpr, _run_has_image, _set_lang_in_rpr
@@ -96,34 +96,40 @@ def _ensure_title_style(doc):
         log.debug("ignorat", exc_info=True)
 
 
-def build_title_page_paragraphs(fields: dict):
-    """Elementele foii de titlu («Model Raport proiect», IP Colegiul Tehnic
-    Feroviar din Bălți), în ordine; ultimul element = page break."""
-    lines = [
+def title_page_lines(fields: dict) -> list:
+    """Rândurile foii de titlu, în ordine (folosite și de previzualizarea din
+    interfață). Câmpurile lipsă iau valorile implicite din TITLE_FIELDS, deci
+    apelurile vechi (fără instituție/tip/oraș) dau același rezultat ca înainte."""
+    f = {**TITLE_DEFAULTS, **{k: v for k, v in fields.items() if v}}
+    return [
         # ș/ț cu virgulă (U+0219/U+021B), ortografia corectă română;
         # ş/ţ cu sedilă rămân recunoscute la detectare prin _norm_ro
         "Ministerul Educației și Cercetării al Republicii Moldova",
-        "IP Colegiul Tehnic Feroviar din Bălți",
+        f["institutia"],
         "", "",
-        "RAPORT",
-        "la proiectul de cercetare",
+        f["tip_lucrare"].upper(),
+        f["subtitlu"],
         "",
-        f"TEMA: {fields['tema']}",
+        f"TEMA: {f['tema']}",
         "", "",
-        f"Specialitatea: {fields['specialitatea']}",
-        f"Calificarea: {fields['calificarea']}",
+        f"Specialitatea: {f['specialitatea']}",
+        f"Calificarea: {f['calificarea']}",
         "", "",
-        f"Efectuat: {fields['efectuat']}",
-        f"Grupa: {fields['grupa']}",
+        f"Efectuat: {f['efectuat']}",
+        f"Grupa: {f['grupa']}",
         "",
-        f"Verificat: {fields['verificat']}",
+        f"Verificat: {f['verificat']}",
         "",
-        f"Nota: {fields['nota']}",
+        f"Nota: {f['nota']}",
         "", "",
         # orașul și anul jos pe pagină, cerut de «Model Raport proiect»
-        f"Bălți, {fields.get('anul') or datetime.now().year}",
+        f"{f['orasul']}, {f['anul'] or datetime.now().year}",
     ]
-    paras = [_make_title_para(t) for t in lines]
+
+
+def build_title_page_paragraphs(fields: dict):
+    """Paragrafele foii de titlu; ultimul element = page break."""
+    paras = [_make_title_para(t) for t in title_page_lines(fields)]
     paras.append(_make_page_break_para())  # după titlu — pagină nouă
     return paras
 

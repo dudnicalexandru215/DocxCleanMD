@@ -95,6 +95,9 @@ TITLE_PAGE_STYLE = "Foaie de titlu DocxClean"
 
 # Câmpurile foii de titlu: (cheie, etichetă, valoare implicită, obligatoriu)
 TITLE_FIELDS = [
+    ("institutia",    "Instituția",              "IP Colegiul Tehnic Feroviar din Bălți", True),
+    ("tip_lucrare",   "Tipul lucrării",          "RAPORT", True),
+    ("subtitlu",      "Subtitlu",                "la proiectul de cercetare", False),
     ("tema",          "Tema proiectului",        "", True),
     ("efectuat",      "Efectuat (Nume Prenume)", "", True),
     ("grupa",         "Grupa",                   "", True),
@@ -102,7 +105,10 @@ TITLE_FIELDS = [
     ("calificarea",   "Calificarea",             "", False),
     ("verificat",     "Verificat",               "", False),
     ("nota",          "Nota",                    "______", False),
+    ("orasul",        "Orașul",                  "Bălți", False),
+    ("anul",          "Anul",                    "", False),
 ]
+TITLE_DEFAULTS = {key: default for key, _label, default, _req in TITLE_FIELDS}
 
 # ---------------------------------------------------------------------------
 # Config JSON (presetul de margini + ultimele valori din foaia de titlu)

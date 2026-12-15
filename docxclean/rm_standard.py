@@ -1065,16 +1065,21 @@ def _format_bibliography(doc) -> int:
     return changed
 
 
-def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=None):
+def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=None,
+                      stats=None):
+    """stats (opțional): dict completat cu numărul de modificări pe pași,
+    afișat în interfață ca listă „Ce s-a schimbat”."""
+    if stats is None:
+        stats = {}
     _strip_watermarks(doc)  # watermark plutitor detectat automat, orice document
     _remove_empty_paragraphs(doc)
     _clean_metadata(doc)  # rsid + date template + customXml (înainte de formatare)
     _clean_theme_and_fonts(doc)  # tema -> TNR/negru (fontTable la final, după sweep)
     # --- Titluri: curățare text + numerotare; legendе în poziția corectă ---
-    _prepare_headings(doc)
-    _fix_captions(doc)
-    _renumber_captions(doc)
-    _ensure_object_references(doc)
+    stats["headings"] = _prepare_headings(doc)
+    stats["captions_moved"] = _fix_captions(doc)
+    stats["captions_renumbered"] = _renumber_captions(doc)
+    stats["object_references"] = _ensure_object_references(doc)
 
     # --- Pagină: A4; margini după preset (stânga/dreapta/sus/jos, în mm).
     # Sursa presetului „Colegiul Tehnic Feroviar”: «Model Raport proiect»,
@@ -1300,11 +1305,11 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
     _format_header_footer(doc, header_text=header_text)
 
     # --- Cuprins (TOC) + numerotare pagini + limbă ro-RO + bibliografie ---
-    if add_toc:
-        insert_toc(doc)
+    stats["toc"] = insert_toc(doc) if add_toc else 0
     _add_page_numbers(doc)
     _set_doc_language(doc)
-    _format_bibliography(doc)
+    stats["bibliography"] = _format_bibliography(doc)
+    stats["preset"] = preset
     # Curățare profundă styles.xml (după TOC — stilurile TOC sunt păstrate
     # explicit în _prune_unused_styles): normalizare + tăiere nefolosite,
     # apoi fontTable ajunge să vadă doar fonturile documentului real.

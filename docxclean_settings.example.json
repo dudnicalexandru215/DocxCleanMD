@@ -2,12 +2,18 @@
   "margin_preset": "ctf",
   "header_text": "",
   "title": {
+    "institutia": "IP Colegiul Tehnic Feroviar din Bălți",
+    "tip_lucrare": "RAPORT",
+    "subtitlu": "la proiectul de cercetare",
     "tema": "",
     "efectuat": "",
     "grupa": "",
     "specialitatea": "",
     "calificarea": "",
-    "verificat": ""
+    "verificat": "",
+    "orasul": "Bălți",
+    "anul": ""
   },
-  "deep_ai": true
+  "deep_ai": true,
+  "appearance": "system"
 }
