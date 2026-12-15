@@ -154,11 +154,38 @@ def _looks_like_title_line(text: str) -> bool:
             or "republicii moldova" in t or "colegiul" in t or "universitatea" in t)
 
 
+# câte paragrafe poate avea cel mult o foaie de titlu (cu rânduri goale)
+_TITLE_PAGE_MAX_PARAS = 45
+
+
+def _title_page_end(doc):
+    """Indexul paragrafului cu page break care încheie foaia de titlu, dacă
+    până la el sunt doar paragrafe simple (fără titluri, tabele, imagini)."""
+    for idx, child in enumerate(list(doc.element.body)[:_TITLE_PAGE_MAX_PARAS]):
+        if child.tag != qn("w:p") or _run_has_image(child):
+            return None
+        if heading_level(Paragraph(child, doc)):
+            return None
+        if any(br.get(qn("w:type")) == "page" for br in child.iter(qn("w:br"))):
+            return idx
+    return None
+
+
 def remove_title_page(doc) -> int:
     """Șterge paragrafele foii de titlu de la începutul documentului,
-    până la (și inclusiv) primul page break. Oprire la primul titlu (heading)
-    sau la primul paragraf de conținut care nu arată ca pagină de titlu."""
+    până la (și inclusiv) primul page break.
+
+    Dacă page break-ul e aproape și înaintea lui nu e conținut (titlu, tabel,
+    imagine), se șterge tot blocul: așa dispar și rândurile pe care euristica
+    pe cuvinte nu le recunoaște („Grupa”, o instituție sau un tip de lucrare
+    scrise de utilizator). Altfel, ștergere rând cu rând, cu oprire la primul
+    titlu sau la primul paragraf care nu arată ca pagină de titlu."""
     body = doc.element.body
+    end = _title_page_end(doc)
+    if end is not None:
+        for child in list(body)[:end + 1]:
+            body.remove(child)
+        return end + 1
     removed = 0
     for child in list(body):
         if child.tag != qn("w:p"):

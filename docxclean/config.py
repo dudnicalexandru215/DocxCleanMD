@@ -60,7 +60,7 @@ HEADING_SKIP_RE = re.compile(
     r"(?i)^(introducere|concluz|bibliograf|anex|cuprins|con[țt]inut|continut|"
     r"rezumat|abstract|bibliografie)")
 TITLE_PAGE_WORDS = ("ministerul", "raport", "proiect", "tema", "specialitatea",
-                    "calificarea", "efectuat", "verificat", "nota", "colegiul",
+                    "calificarea", "efectuat", "grupa", "verificat", "nota", "colegiul",
                     "universitatea", "facultatea", "catedra", "elaborat",
                     "chișinău", "chisinau", "bălți", "balti", "autorul", "autori")
 

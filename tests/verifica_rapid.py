@@ -110,6 +110,8 @@ out3, action3 = m.apply_title_page(out, {**fields, "tema": "Tema NOUA"})
 d3 = Document(out3)
 cnt = sum(1 for p in d3.paragraphs[:30] if p.text.strip().lower().startswith("ministerul educa"))
 check("înlocuit, o singură foaie", action3 == "replaced" and cnt == 1, (action3, cnt))
+_grupa = sum(1 for pp in d3.paragraphs[:60] if pp.text.startswith("Grupa:"))
+check("înlocuit fără resturi din foaia veche", _grupa == 1, _grupa)
 check("tema înlocuită", any(t.startswith("TEMA: Tema NOUA") for t in (pp.text for pp in d3.paragraphs[:25])))
 check("conținut păstrat", any(p.style and p.style.name == "Heading 1" for p in d3.paragraphs))
 
@@ -131,6 +133,7 @@ def _short(el):
     txt = "".join(t.text or "" for t in el.iter(qn("w:t")))[:18] or el.tag.split("}")[1]
     brk = any(br.get(qn("w:type")) == "page" for br in el.iter(qn("w:br")))
     return f"{txt}{'[BR]' if brk else ''}"
+# la eșec: ce stă între page break și TOC (ex. resturi din foaia de titlu veche)
 _between = [f"{i}:{_short(el)}" for i, el in enumerate(children[:(toc_pos or 0)]) if i >= 12]
 check("TOC după page-break-ul titlului", toc_pos is not None and brk_pos is not None and brk_pos < toc_pos <= brk_pos + 2,
       (brk_pos, toc_pos, _between))
