@@ -29,8 +29,6 @@ def test_script_passes(script):
     assert code == 0, output[-4000:]
 
 
-@pytest.mark.xfail(reason="README: 3 verificări din verifica_rapid.py așteaptă "
-                          "actualizare la comportamentul curent", strict=False)
 def test_verifica_rapid():
     code, output = _run("verifica_rapid.py")
     assert code == 0, output[-4000:]
