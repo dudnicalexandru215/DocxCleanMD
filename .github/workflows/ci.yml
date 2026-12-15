@@ -30,6 +30,6 @@ jobs:
         shell: bash
         run: |
           # erorile apar ca adnotari pe pagina run-ului, vizibile fara login
-          grep -E "^(FAILED|ERROR)|^E  |FAIL " pytest-output.txt | head -40 | while IFS= read -r line; do
+          grep -E "^(FAILED|ERROR)|FAIL |Error|^E   [A-Za-z_.]+(Error|Exception)" pytest-output.txt | grep -v "PASS " | head -45 | while IFS= read -r line; do
             echo "::error::$line"
           done

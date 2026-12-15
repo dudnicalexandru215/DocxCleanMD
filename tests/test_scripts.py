@@ -19,6 +19,12 @@ def _run(script):
     return proc.returncode, proc.stdout + proc.stderr
 
 
+def _failure_summary(output):
+    """Doar rândurile FAIL și finalul: în CI mesajul ajunge ca adnotare scurtă."""
+    fails = [line for line in output.splitlines() if line.startswith(("FAIL", "RESULT"))]
+    return "\n".join(fails) + "\n" + output[-1500:]
+
+
 @pytest.mark.parametrize("script", [
     "testeaza_ai_detect.py",
     "testeaza_standard.py",
@@ -26,9 +32,9 @@ def _run(script):
 ])
 def test_script_passes(script):
     code, output = _run(script)
-    assert code == 0, output[-4000:]
+    assert code == 0, _failure_summary(output)
 
 
 def test_verifica_rapid():
     code, output = _run("verifica_rapid.py")
-    assert code == 0, output[-4000:]
+    assert code == 0, _failure_summary(output)
