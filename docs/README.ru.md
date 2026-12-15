@@ -92,7 +92,7 @@ build.bat
 
 ✅ **Можно и нужно:**
 
-- править логику в `main.py`, добавлять проверки в `tests\`;
+- править логику в `docxclean\`, добавлять проверки в `tests\`;
 - менять картинку приложения: положить новую в `assets\icon.png` и
   пересобрать (иконки `assets\icon.ico`, `assets\img_small.png`
   генерируются скриптом `tools\make_icon.py`, не редактируются вручную);
@@ -147,10 +147,21 @@ din Bălți: TNR 14 пт, полужирный, по центру, одинар�
 ## Структура проекта
 
 ```
-main.py                         приложение (GUI + обработка .docx)
+main.py                         точка входа (запускает интерфейс)
+docxclean\config.py             константы, пресеты полей, настройки JSON, журнал
+docxclean\xml_utils.py          утилиты OOXML: rPr/pPr, метаданные, стили, водяные знаки
+docxclean\text_clean.py         чистка текста: невидимые Unicode, markdown, кавычки
+docxclean\ai_traces.py          сканирование следов ИИ и шаги глубокой чистки
+docxclean\ai_clean.py           шаг 1: чистка AI slop и XML
+docxclean\rm_standard.py        шаг 2: академический стандарт РМ
+docxclean\title_page.py         генератор титульного листа
+docxclean\pipeline.py           обработка файла, сохранение *_Curat.docx
+docxclean\gui.py                графический интерфейс
+pyproject.toml                  настройки ruff и pytest
 build.bat                       сборка PyInstaller (onefile)
 DocxCleanMD.spec                спецификация PyInstaller
 requirements.txt                зависимости runtime
+requirements-dev.txt            сборка, тесты, ruff (pip install -r requirements-dev.txt)
 assets\                         icon.png (источник), icon.ico, img_small.png
 tools\make_icon.py              генерация иконок из assets\icon.png
 tools\js-icon\                  старый JS-конвертер (альтернатива без Pillow)

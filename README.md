@@ -149,10 +149,21 @@ publicate se pun în **GitHub Releases**, nu în repo.
 ## Structura proiectului
 
 ```
-main.py                         aplicația (GUI + procesarea .docx)
+main.py                         punctul de intrare (pornește interfața)
+docxclean\config.py             constante, preseturi de margini, setări JSON, jurnal
+docxclean\xml_utils.py          utilitare OOXML: rPr/pPr, metadate, stiluri, watermark-uri
+docxclean\text_clean.py         curățarea textului: invizibile Unicode, markdown, ghilimele
+docxclean\ai_traces.py          scanarea urmelor AI și pașii curățării profunde
+docxclean\ai_clean.py           pasul 1: curățare AI slop și XML
+docxclean\rm_standard.py        pasul 2: standardul academic RM
+docxclean\title_page.py         generatorul foii de titlu
+docxclean\pipeline.py           procesarea unui fișier, salvarea *_Curat.docx
+docxclean\gui.py                interfața grafică
+pyproject.toml                  configurare ruff și pytest
 build.bat                       build PyInstaller (onefile)
 DocxCleanMD.spec                specificația PyInstaller
 requirements.txt                dependențe runtime
+requirements-dev.txt            build, teste, ruff (pip install -r requirements-dev.txt)
 assets\                         icon.png (sursă), icon.ico, img_small.png
 tools\make_icon.py              generează assets\icon.ico + img_small.png
 tools\js-icon\                  converter JS vechi (alternativă fără Pillow)
