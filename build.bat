@@ -20,7 +20,7 @@ if errorlevel 1 (
 
 REM --- 2) Instalare dependente ---
 echo [1/4] Instalez dependentele...
-pip install -q -r requirements.txt pyinstaller
+pip install -q -r requirements-dev.txt
 if errorlevel 1 (
     echo [EROARE] Instalarea dependentelor a esuat. Verifica conexiunea la internet.
     pause

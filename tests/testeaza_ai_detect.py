@@ -239,7 +239,7 @@ def make_human_doc(path):
     h = d.add_paragraph(style="Heading 1"); h.alignment = WD_ALIGN_PARAGRAPH.CENTER
     h.paragraph_format.page_break_before = True
     r = h.add_run("1. NOȚIUNI DE BAZĂ"); r.font.name = "Times New Roman"; r.font.size = Pt(14); r.bold = True
-    cap = d.add_paragraph("Tabelul 1 – Date de identificare")
+    d.add_paragraph("Tabelul 1 – Date de identificare")
     tbl = d.add_table(rows=2, cols=2, style="Table Grid")
     for j, val in enumerate(("Câmp", "Valoare")):
         c = tbl.cell(0, j); c.text = ""

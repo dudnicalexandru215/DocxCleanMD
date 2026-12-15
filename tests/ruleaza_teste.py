@@ -12,7 +12,6 @@ import os
 import shutil
 import sys
 import time
-import traceback
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -311,9 +310,9 @@ def run_through_app(files):
     try:
         app = app_main.DocxCleanApp(root)
         app.preset_var.set("ctf")
-        for app.sw in (app.sw_ai, app.sw_rm, app.sw_toc):
-            app.sw.select()
-        for name, src, out in files:
+        for sw in (app.sw_ai, app.sw_rm, app.sw_toc):
+            sw.select()
+        for name, src, _out in files:
             app._set_file(src)
             app.start_clean()
             ok = wait_idle(root, app)
@@ -362,7 +361,7 @@ def main():
     for name, src, out in files:
         print(f"\n--- {name} -> {os.path.basename(out)} ---")
         if not os.path.isfile(out):
-            check(name, "fișier de ieșire creat", lambda: (False, f"lipsește {out}"))
+            check(name, "fișier de ieșire creat", lambda out=out: (False, f"lipsește {out}"))
             continue
         RESULTS.append((name, "fișier de ieșire creat", True, out))
         for cname, fn in generic_checks(name, src, out):

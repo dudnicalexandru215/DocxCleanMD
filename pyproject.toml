@@ -1,0 +1,24 @@
+[project]
+name = "docxclean-md"
+version = "1.2.0"
+description = "Curatare si standardizare documente Word (.docx) dupa standardul academic RM"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = [".venv", "build", "dist", "tools/js-icon"]
+
+[tool.ruff.lint]
+# E/F/W - erori de baza, B - bug-uri tipice, UP - sintaxa moderna
+select = ["E", "F", "W", "B", "UP"]
+ignore = [
+    "E501",  # liniile lungi se corecteaza treptat, nu dintr-o data
+    "E402",  # main.py aplica patch-ul DPI inainte de importurile docx
+    "E702",  # testele vechi folosesc ';' pe o linie
+    "UP009", # declaratia coding utf-8 ramane pentru editoarele vechi
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

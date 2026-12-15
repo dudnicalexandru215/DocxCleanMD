@@ -1,0 +1,7 @@
+# Dependente pentru build, teste si verificarea codului:
+#   pip install -r requirements-dev.txt
+-r requirements.txt
+Pillow>=10.0        # tools/make_icon.py (icon.ico pentru exe/installer)
+pyinstaller>=6.0,<7 # build.bat
+pytest>=8.0
+ruff>=0.8

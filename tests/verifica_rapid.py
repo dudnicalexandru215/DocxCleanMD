@@ -3,7 +3,9 @@
 foaia de titlu, TOC, antet, metadate, teme/fonturi și altele, pe documente
 temporare generate în memorie. Rulare:  python verifica_rapid.py
 (exit 0 = toate verificările trec)"""
-import os, sys, tempfile
+import os
+import sys
+import tempfile
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
@@ -53,10 +55,10 @@ for preset, exp in [("ctf", (30, 10, 20, 20)), ("universal", (25, 15, 20, 20)),
     s = Document(out).sections[0]
     got = (s.left_margin.mm, s.right_margin.mm, s.top_margin.mm, s.bottom_margin.mm)
     # OOXML хранит поля в twips — допустима погрешность округления < 0.06 мм
-    ok = all(abs(a - b) < 0.06 for a, b in zip(got, exp))
+    ok = all(abs(a - b) < 0.06 for a, b in zip(got, exp, strict=True))
     check(f"margini {preset}", ok, got)
     check(f"A4 {preset}", all(abs(a - b) < 0.06 for a, b in
-          zip((s.page_width.mm, s.page_height.mm), (210, 297))))
+          zip((s.page_width.mm, s.page_height.mm), (210, 297), strict=True)))
 
 # legacy strict=True -> usm
 src = os.path.join(TMP, "t_legacy.docx"); make_src(src)
@@ -200,7 +202,8 @@ for _r in d4.element.body.iter(qn("w:r")):
     _lg = _rpr.find(qn("w:lang")) if _rpr is not None else None
     _lang_ok = _lg is not None and _lg.get(qn("w:val")) == "ro-RO"
     if _name == "Courier New":
-        if not _lang_ok: _bad_runs += 1
+        if not _lang_ok:
+            _bad_runs += 1
     elif _name != "Times New Roman" or not _lang_ok:
         _bad_runs += 1
 check("toate run-urile corpului TNR/Courier + ro-RO", _bad_runs == 0, _bad_runs)
@@ -299,7 +302,6 @@ check("watermark ancorat eliminat, antet păstrat",
 import zipfile as _zf
 from docx.oxml import parse_xml as _px
 from docx.oxml.ns import nsdecls as _nd
-from docx.shared import Cm as _Cm
 src5 = os.path.join(TMP, "t_meta.docx"); make_src(src5)
 _d5 = Document(src5)
 _d5.core_properties.author = "Student Test"

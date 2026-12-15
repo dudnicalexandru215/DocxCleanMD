@@ -195,7 +195,7 @@ def _config_path() -> str:
 
 def load_config() -> dict:
     try:
-        with open(_config_path(), "r", encoding="utf-8") as f:
+        with open(_config_path(), encoding="utf-8") as f:
             data = json.load(f)
         return data if isinstance(data, dict) else {}
     except Exception:
@@ -1902,7 +1902,7 @@ def _generator_fingerprint(doc, pkg_parts, meta, em_dash_per_1000=0.0, words_cou
         for _sec in doc.sections:
             _vals = tuple(round(float(getattr(_sec, a).mm)) if getattr(_sec, a) is not None else -1
                           for a in ("left_margin", "right_margin", "top_margin", "bottom_margin"))
-            if _vals[0] > 0 and all(max(abs(a - b) for a, b in zip(_vals, preset)) > 2
+            if _vals[0] > 0 and all(max(abs(a - b) for a, b in zip(_vals, preset, strict=True)) > 2
                                     for preset in _allowed_margins):
                 _bad_margins.append(_vals)
         if _bad_margins:
@@ -2165,7 +2165,7 @@ def _generator_fingerprint(doc, pkg_parts, meta, em_dash_per_1000=0.0, words_cou
         if len(_found_structural) >= 2:
             add_human("structural_headings_human",
                       "Elemente structurale academice prezente ca titluri "
-                      "(cuprins/introducere/concluzii/bibliografie…)", 
+                      "(cuprins/introducere/concluzii/bibliografie…)",
                       6 if len(_found_structural) >= 3 else 4,
                       ", ".join(sorted(_found_structural)[:6]))
         _dot_leaders = sum(1 for _p in doc.paragraphs
@@ -2850,8 +2850,7 @@ def format_ai_scan_report(rep: dict) -> str:
 
 
 def iter_all_paragraphs(doc):
-    for p in doc.paragraphs:
-        yield p
+    yield from doc.paragraphs
     for table in doc.tables:
         yield from iter_table_paragraphs(table)
 
@@ -5242,7 +5241,7 @@ class DocxCleanApp:
 
         def on_ok():
             values, missing = {}, []
-            for key, label, default, req in TITLE_FIELDS:
+            for key, label, _default, req in TITLE_FIELDS:
                 v = entries[key].get().strip()
                 values[key] = v
                 if req and not v:

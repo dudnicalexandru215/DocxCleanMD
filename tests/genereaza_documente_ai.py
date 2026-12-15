@@ -391,7 +391,6 @@ def doc4(img1):
 
 def stats(path):
     d = Document(path)
-    xml = d.element.xml if hasattr(d.element, "xml") else ""
     heads = [p.text for p in d.paragraphs if p.style and "Heading" in (p.style.name or "")]
     print(f"{os.path.basename(path)}: paragrafe={len(d.paragraphs)} tabele={len(d.tables)} "
           f"imagini_inline={len(d.inline_shapes)} titluri={len(heads)}")

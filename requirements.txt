@@ -1,6 +1,7 @@
-# DocxClean MD - dependente runtime (build-ul mai cere PyInstaller:
-# pip install -r requirements.txt pyinstaller)
-customtkinter>=5.2
-tkinterdnd2>=0.4
-python-docx>=1.1
-Pillow>=10.0
+# DocxClean MD - dependente runtime (ce cere main.py la rulare).
+# Limitele de sus protejeaza de versiuni majore noi, netestate:
+# customtkinter 6.x schimba API-ul intern folosit pentru scalarea DPI.
+customtkinter>=5.2,<6
+tkinterdnd2>=0.4,<0.8
+python-docx>=1.1,<2
+lxml>=4.9
