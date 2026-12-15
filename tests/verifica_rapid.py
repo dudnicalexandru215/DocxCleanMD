@@ -127,8 +127,10 @@ for i, el in enumerate(children):
     has_toc = has_toc or any("TOC" in (it.text or "") for it in el.iter(qn("w:instrText")))
     if toc_pos is None and has_toc:
         toc_pos = i
+_between = [("".join(t.text or "" for t in el.iter(qn("w:t")))[:25] or el.tag.split("}")[1])
+            for el in children[(brk_pos or 0) + 1:(toc_pos or 0)]]
 check("TOC după page-break-ul titlului", toc_pos is not None and brk_pos is not None and brk_pos < toc_pos <= brk_pos + 2,
-      (brk_pos, toc_pos))
+      (brk_pos, toc_pos, _between))
 
 # ---------- 4. Logica existentă ----------
 heads = [(p.text, p.style.name) for p in d4.paragraphs if p.style and p.style.name.startswith("Heading")]
@@ -353,12 +355,18 @@ _heads5 = [(p.text, p.style.name) for p in dm.paragraphs if p.style and p.style.
 check("marcaj literă eliminat din titlu", any(t == "10. DATE GRESITE" for t, _ in _heads5), _heads5)
 _rap = next(p for p in dm.paragraphs if "Raportul de defecte" in p.text)
 check("H1 nenumerotat între 10 și 10.1 -> Heading 2", _rap.style.name == "Heading 2", _rap.style.name)
+# titlul poate primi număr sau trece la Heading 2 (e între 10.1 și 11);
+# cerința e doar ca marcajul „c)” să dispară și textul să rămână
+_sub = [p.text for p in dm.paragraphs if "subpunct separat" in p.text.lower()]
 check("marcaj pur literă eliminat (c) Subpunct separat)",
-      any(p.text.strip().lower() == "subpunct separat" for p in dm.paragraphs), [p.text for p in dm.paragraphs if "Subpunct separat" in p.text])
+      len(_sub) == 1 and "c)" not in _sub[0].lower()
+      and _sub[0].lower().rstrip().endswith("subpunct separat"), _sub)
 _h1s = [p for p in dm.paragraphs if p.style and p.style.name == "Heading 1"]
-check("pageBreakBefore: primii doi H1 fără, ultimul cu",
-      not _h1s[0].paragraph_format.page_break_before and bool(_h1s[-1].paragraph_format.page_break_before),
-      [bool(p.paragraph_format.page_break_before) for p in _h1s])
+# fiecare capitol pe pagină nouă; „Introducere” e element structural, deci
+# primește și el pagină nouă chiar dacă e primul H1 (rm_standard, formatare H1)
+check("pageBreakBefore pe fiecare H1",
+      all(p.paragraph_format.page_break_before for p in _h1s),
+      [(p.text[:20], bool(p.paragraph_format.page_break_before)) for p in _h1s])
 _h2 = next(p for p in dm.paragraphs if p.style and p.style.name == "Heading 2" and "Primul" in p.text)
 check("H2 alineat 1,25cm", _h2.paragraph_format.first_line_indent is not None and abs(_h2.paragraph_format.first_line_indent.cm - 1.25) < 0.05,
       str(_h2.paragraph_format.first_line_indent))
