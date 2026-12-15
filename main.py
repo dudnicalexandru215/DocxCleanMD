@@ -36,6 +36,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 # setup_logging() loggerul nu are handler si nu scrie nimic (ex. in teste).
 log = logging.getLogger("docxclean")
 
+__version__ = "1.2.0"
+
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 import tkinter as tk
@@ -4702,11 +4704,16 @@ class DocxCleanApp:
         self._title_q = queue.Queue()   # firul foii de titlu -> principal
         self._scan_working = False
         self.cfg = load_config()   # setări persistente (JSON)
+        # starea interfeței — declarată aici, nu creată „din mers” cu getattr
+        self._working = False       # curățare / foaie de titlu în curs
+        self.last_output = None     # ultimul fișier salvat (butonul „Deschide folderul”)
+        self._arrow_phase = 0
+        self._proc_dots = 0
 
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("dark-blue")
 
-        root.title("DocxClean MD")
+        root.title(f"DocxClean MD {__version__}")
         # Înălțimea fixă 740 depășește ecranele cu scalare mare (150% ->
         # ecran logic ~720px), iar butoanele de jos rămân tăiate/sub bara
         # de activități. Limităm înălțimea la ecranul disponibil.
@@ -4768,6 +4775,7 @@ class DocxCleanApp:
         # --- Comutatoare ---
         self.sw_ai = ctk.CTkSwitch(main, text="Curăță AI Slop & XML",
                                    onvalue=1, offvalue=0,
+                                   command=self._sync_switch_states,
                                    progress_color="#22c55e", width=320)
         self.sw_ai.select()
         self.sw_ai.pack(padx=34, anchor="w", pady=(2, 6))
@@ -4784,6 +4792,7 @@ class DocxCleanApp:
 
         self.sw_rm = ctk.CTkSwitch(main, text="Aplică standard academic RM",
                                    onvalue=1, offvalue=0,
+                                   command=self._sync_switch_states,
                                    progress_color="#22c55e", width=320)
         self.sw_rm.select()
         self.sw_rm.pack(padx=34, anchor="w", pady=(2, 6))
@@ -4804,13 +4813,15 @@ class DocxCleanApp:
             value=self.cfg.get("margin_preset", DEFAULT_PRESET_ID))
         if self.preset_var.get() not in _PRESET_BY_ID:
             self.preset_var.set(DEFAULT_PRESET_ID)
+        self.preset_radios = []
         for pid, label, *_ in MARGIN_PRESETS:
-            ctk.CTkRadioButton(main, text=label, variable=self.preset_var,
-                               value=pid, command=self._on_preset_change,
-                               fg_color="#22c55e", hover_color="#22c55e",
-                               border_color="#52525b",
-                               font=ctk.CTkFont(size=13))\
-                .pack(padx=40, anchor="w", pady=(0, 3))
+            rb = ctk.CTkRadioButton(main, text=label, variable=self.preset_var,
+                                    value=pid, command=self._on_preset_change,
+                                    fg_color="#22c55e", hover_color="#22c55e",
+                                    border_color="#52525b",
+                                    font=ctk.CTkFont(size=13))
+            rb.pack(padx=40, anchor="w", pady=(0, 3))
+            self.preset_radios.append(rb)
 
         # --- Antet pagină (header): text configurabil, salvat în config.
         # Gol = se păstrează antetul existent din document (doar formatat). ---
@@ -4825,6 +4836,7 @@ class DocxCleanApp:
         if _hdr_saved:
             self.header_entry.insert(0, str(_hdr_saved))
         self.header_entry.pack(fill="x", padx=34, pady=(0, 4))
+        self._sync_switch_states()
 
         # --- Buton: deschide folderul cu rezultatul ---
         self.open_btn = ctk.CTkButton(
@@ -4896,7 +4908,12 @@ class DocxCleanApp:
     def _animate_arrow(self):
         """Săgeata ↓ din zona de drop „plutește” ușor sus/jos (buclă ~140ms)."""
         try:
-            self._arrow_phase = getattr(self, "_arrow_phase", 0) + 1
+            if self.root.state() == "iconic" or self.file_path:
+                # fereastra minimizată sau fișier deja ales: animația nu se
+                # vede / nu mai invită la drop — nu consumăm CPU degeaba
+                self.root.after(500, self._animate_arrow)
+                return
+            self._arrow_phase = self._arrow_phase + 1
             off = int(round(3 * math.sin(self._arrow_phase * 0.45)))
             self.drop_icon.pack_configure(pady=(22 + off, 2))
         except Exception:
@@ -4908,9 +4925,9 @@ class DocxCleanApp:
 
     def _animate_processing(self):
         """Puncte animate în status cât timp documentul se procesează."""
-        if not getattr(self, "_working", False):
+        if not self._working:
             return
-        self._proc_dots = getattr(self, "_proc_dots", 0) + 1
+        self._proc_dots = self._proc_dots + 1
         self.set_status("Se procesează documentul" + "." * ((self._proc_dots % 3) + 1))
         self.root.after(350, self._animate_processing)
 
@@ -4944,6 +4961,18 @@ class DocxCleanApp:
         self.title_btn.configure(state="normal")
         self.set_status(f"Fișier selectat: {os.path.basename(path)}")
 
+    def _sync_switch_states(self):
+        """Opțiunile dependente se dezactivează odată cu comutatorul lor:
+        TOC, marginile și antetul se aplică doar în standardul RM, iar
+        curățarea profundă doar împreună cu curățarea AI. Înainte rămâneau
+        active și nu aveau niciun efect, ceea ce arăta ca un bug."""
+        rm_state = "normal" if self.sw_rm.get() else "disabled"
+        self.sw_toc.configure(state=rm_state)
+        for rb in self.preset_radios:
+            rb.configure(state=rm_state)
+        self.header_entry.configure(state=rm_state)
+        self.sw_deep.configure(state="normal" if self.sw_ai.get() else "disabled")
+
     # ------------------------------------------------------------- Preseturi
     def _on_preset_change(self):
         self.cfg["margin_preset"] = self.preset_var.get()
@@ -4951,7 +4980,7 @@ class DocxCleanApp:
 
     # ------------------------------------------------------------------ Run
     def start_clean(self):
-        if getattr(self, "_working", False):
+        if self._working:
             return
         if not self.file_path:
             self.set_status("⚠ Niciun fișier selectat. Trage sau alege un .docx.")
@@ -5000,7 +5029,7 @@ class DocxCleanApp:
                 self._done(ok, msg, out)
         except Exception:
             log.debug("ignorat", exc_info=True)
-        if getattr(self, "_working", False):
+        if self._working:
             try:
                 self.root.after(100, self._poll_results)
             except Exception:
@@ -5045,19 +5074,23 @@ class DocxCleanApp:
     def _done(self, ok, msg, out=None):
         self._working = False
         self.clean_btn.configure(state="normal", text="Curăță Documentul")
-        if not getattr(self, "_scan_working", False):
+        if not self._scan_working:
             self.scan_btn.configure(state="normal")
         if ok and out:
             self.last_output = out
             self.open_btn.configure(state="normal")
         self.set_status(msg, warn=not ok)
+        if not ok:
+            # eticheta de status taie mesajele lungi și nu se poate copia:
+            # eroarea completă apare și într-un dialog (Ctrl+C funcționează)
+            messagebox.showerror("DocxClean MD", msg)
 
     # --------------------------------------------------- Scanare AI
     def start_scan(self):
-        if getattr(self, "_scan_working", False):
+        if self._scan_working:
             self.set_status("Scanarea este deja în curs...")
             return
-        if getattr(self, "_working", False):
+        if self._working:
             self.set_status("⚠ Așteptați terminarea curățării înainte de scanare.")
             return
         if not self.file_path:
@@ -5093,7 +5126,7 @@ class DocxCleanApp:
                 self._scan_done(ok, payload, text)
         except Exception:
             log.debug("ignorat", exc_info=True)
-        if getattr(self, "_scan_working", False):
+        if self._scan_working:
             try:
                 self.root.after(100, self._poll_scan)
             except Exception:
@@ -5340,7 +5373,7 @@ class DocxCleanApp:
         pe un document mare cu imagini fereastra nu mai „îngheață”. Dacă
         documentul are deja foaie de titlu, firul se oprește fără modificări
         și întrebarea „Înlocuiți?” se pune din firul principal."""
-        if getattr(self, "_working", False):
+        if self._working:
             return
         path = self.file_path
         self._working = True
@@ -5369,7 +5402,7 @@ class DocxCleanApp:
         self.clean_btn.configure(state="normal")
         self.scan_btn.configure(state="normal")
         self.title_btn.configure(state="normal")
-        if getattr(self, "last_output", None):
+        if self.last_output:
             self.open_btn.configure(state="normal")
         if not ok:
             self.set_status(out, warn=True)
@@ -5393,9 +5426,10 @@ class DocxCleanApp:
                         f"— fișierul e selectat pentru curățare.")
 
     def open_result(self):
-        path = getattr(self, "last_output", None)
+        path = self.last_output
         if path and os.path.isfile(path):
-            subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')
+            # listă de argumente: fără interpretarea ghilimelelor din nume de fișier
+            subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
 
     def set_status(self, text, warn=False):
         self.status.configure(text=text,
