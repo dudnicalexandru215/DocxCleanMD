@@ -76,13 +76,14 @@ out, action = m.apply_title_page(src, fields)
 check("titlu inserted", action == "inserted", action)
 d = Document(out)
 texts = [p.text for p in d.paragraphs[:25]]
-check("linia 1 Ministerul", texts[0] == "Ministerul Educaţiei şi Cercetării al Republicii Moldova", repr(texts[0]))
-check("linia 2 IP Colegiul", texts[1] == "IP Colegiul Tehnic Feroviar din Bălţi", repr(texts[1]))
+check("linia 1 Ministerul", texts[0] == "Ministerul Educației și Cercetării al Republicii Moldova", repr(texts[0]))
+check("linia 2 IP Colegiul", texts[1] == "IP Colegiul Tehnic Feroviar din Bălți", repr(texts[1]))
 check("RAPORT prezent", "RAPORT" in texts)
 check("TEMA", any(t.startswith("TEMA: Site web pentru bibliotecă") for t in texts))
 check("Efectuat/Grupa", any(t == "Efectuat: Student Test" for t in texts) and any(t == "Grupa: BD-000" for t in texts))
 check("Nota", any(t == "Nota: ______" for t in texts))
 check("verificat", any(t == "Verificat: Profesor Test" for t in texts))
+check("oraș și an", any(t.startswith("Bălți, 20") for t in texts))
 
 tp = d.paragraphs[0]
 r0 = tp.runs[0]

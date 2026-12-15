@@ -11,7 +11,7 @@ DocxClean MD — Curățare documente Word generate cu AI sau python-docx.
   Unicode, text ascuns XML (vanish/alb/font mic), revizii acceptate, citări
   oaicite/turn, parametri utm AI în linkuri, proprietăți custom AI
 - Standard academic Republica Moldova (A4, TNR 12pt, interlat 1.5,
-  preseturi de margini — implicit Colegiul Tehnic Feroviar 30/20/20/10 mm,
+  preseturi de margini — implicit Colegiul Tehnic Feroviar 30/10/20/20 mm,
   titluri H1/H2/H3, TOC, numerotare pagini, cod Courier New 10pt, limba ro-RO,
   generator de foaie de titlu)
 """
@@ -150,7 +150,7 @@ XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 
 MARGIN_PRESETS = [
     # (id, etichetă în GUI, stânga, dreapta, sus, jos) — valori în mm
-    ("ctf",       "Colegiul Tehnic Feroviar (30/20/20/10)", 30, 10, 20, 20),
+    ("ctf",       "Colegiul Tehnic Feroviar (30/10/20/20)", 30, 10, 20, 20),
     ("universal", "Universal (25/15/20/20)",                25, 15, 20, 20),
     ("usm",       "USM/CNAA (30/15/25/25)",                 30, 15, 25, 25),
 ]
@@ -4481,8 +4481,10 @@ def build_title_page_paragraphs(fields: dict):
     """Elementele foii de titlu («Model Raport proiect», IP Colegiul Tehnic
     Feroviar din Bălți), în ordine; ultimul element = page break."""
     lines = [
-        "Ministerul Educaţiei şi Cercetării al Republicii Moldova",
-        "IP Colegiul Tehnic Feroviar din Bălţi",
+        # ș/ț cu virgulă (U+0219/U+021B), ortografia corectă română;
+        # ş/ţ cu sedilă rămân recunoscute la detectare prin _norm_ro
+        "Ministerul Educației și Cercetării al Republicii Moldova",
+        "IP Colegiul Tehnic Feroviar din Bălți",
         "", "",
         "RAPORT",
         "la proiectul de cercetare",
@@ -4498,6 +4500,9 @@ def build_title_page_paragraphs(fields: dict):
         f"Verificat: {fields['verificat']}",
         "",
         f"Nota: {fields['nota']}",
+        "", "",
+        # orașul și anul jos pe pagină, cerut de «Model Raport proiect»
+        f"Bălți, {fields.get('anul') or datetime.now().year}",
     ]
     paras = [_make_title_para(t) for t in lines]
     paras.append(_make_page_break_para())  # după titlu — pagină nouă
@@ -4505,10 +4510,13 @@ def build_title_page_paragraphs(fields: dict):
 
 
 def doc_has_title_page(doc) -> bool:
-    """Heuristică: primele paragrafe conțin 'Ministerul Educaţiei' / 'IP Colegiul'."""
+    """Heuristică: primele paragrafe conțin 'Ministerul Educației' / 'IP Colegiul' /
+    'Universitatea' (foaia de titlu a altei instituții trebuie și ea înlocuită,
+    altfel documentul ajunge cu două foi de titlu)."""
     for p in doc.paragraphs[:15]:
-        t = _norm_ro(_para_full_text(p))
-        if "ministerul educa" in t or t.strip().startswith("ip colegiul"):
+        t = _norm_ro(_para_full_text(p)).strip()
+        if ("ministerul educa" in t or t.startswith("ip colegiul")
+                or t.startswith("universitatea")):
             return True
     return False
 
@@ -4587,21 +4595,31 @@ def apply_title_page(src_path: str, fields: dict, replace_if_exists=True):
 # ---------------------------------------------------------------------------
 
 
+_CURAT_SUFFIX_RE = re.compile(r"_Curat(?:_\d+)?$", re.IGNORECASE)
+
+
+def _output_candidates(src_path: str):
+    """Numele posibile ale rezultatului, în ordine: <nume>_Curat.docx,
+    <nume>_Curat_2.docx, ... Sufixul _Curat existent nu se mai dublează
+    (foaie de titlu -> curățare dădea înainte „x_Curat_Curat.docx”), iar
+    fișierul sursă nu e suprascris niciodată."""
+    base, _ = os.path.splitext(src_path)
+    base = _CURAT_SUFFIX_RE.sub("", base)
+    src_norm = os.path.normcase(os.path.abspath(src_path))
+    for i in range(1, 100):
+        cand = f"{base}_Curat.docx" if i == 1 else f"{base}_Curat_{i}.docx"
+        if os.path.normcase(os.path.abspath(cand)) != src_norm:
+            yield cand
+
+
 def save_document(doc, src_path: str) -> str:
     """Salvează ca <nume>_Curat.docx (cu fallback _Curat_2, _Curat_3... dacă
     fișierul e deschis în Word sau e protejat la scriere)."""
-    base, _ = os.path.splitext(src_path)
-    out_path = f"{base}_Curat.docx"
-    try:
-        doc.save(out_path)
-        return out_path
-    except PermissionError:
-        pass
-    for i in range(2, 100):
-        alt_path = f"{base}_Curat_{i}.docx"
+    out_path = None
+    for out_path in _output_candidates(src_path):
         try:
-            doc.save(alt_path)
-            return alt_path
+            doc.save(out_path)
+            return out_path
         except PermissionError:
             continue
     raise PermissionError(
@@ -4681,6 +4699,7 @@ class DocxCleanApp:
         self.file_path = None
         self._result_q = queue.Queue()  # firul de lucru -> firul principal (fără apeluri Tk din fir)
         self._scan_q = queue.Queue()    # firul de scanare AI -> principal
+        self._title_q = queue.Queue()   # firul foii de titlu -> principal
         self._scan_working = False
         self.cfg = load_config()   # setări persistente (JSON)
 
@@ -4776,7 +4795,7 @@ class DocxCleanApp:
         self.sw_toc.pack(padx=34, anchor="w", pady=(2, 6))
 
         # --- Preseturi de margini (A4), valori în mm: stânga/dreapta/sus/jos.
-        # Implicit: Colegiul Tehnic Feroviar (30/20/20/10) — sursă:
+        # Implicit: Colegiul Tehnic Feroviar (30/10/20/20) — sursă:
         # «Model Raport proiect», IP Colegiul Tehnic Feroviar din Bălți.
         ctk.CTkLabel(main, text="Margini pagină (A4):",
                      font=ctk.CTkFont(size=12), text_color="#a1a1aa")\
@@ -5314,33 +5333,63 @@ class DocxCleanApp:
                       text_color="#e4e4e7", command=on_exit)\
             .pack(side="left", expand=True, fill="x", padx=(6, 0))
 
-    def _generate_title(self, fields: dict):
-        """Inserează foaia de titlu în documentul selectat (rezultat *_Curat.docx)."""
-        path = self.file_path
-        try:
-            doc = Document(path)
-            had_title = doc_has_title_page(doc)
-            if had_title:
-                if not messagebox.askyesno(
-                        "DocxClean MD",
-                        "Foaia de titlu există deja în document.\nÎnlocuiți?"):
-                    self.set_status("Foaia de titlu — operațiune anulată.")
-                    return
-                remove_title_page(doc)
-            insert_title_page(doc, fields)
-            out = save_document(doc, path)
-        except Exception as e:
-            log.exception("Generarea foii de titlu a eșuat: %s", path)
-            self.set_status(f"✖ Eroare: {e}", warn=True)
+    def _generate_title(self, fields: dict, replace: bool = False):
+        """Inserează foaia de titlu în documentul selectat (rezultat *_Curat.docx).
+
+        Deschiderea/salvarea .docx rulează în fir separat, ca la curățare:
+        pe un document mare cu imagini fereastra nu mai „îngheață”. Dacă
+        documentul are deja foaie de titlu, firul se oprește fără modificări
+        și întrebarea „Înlocuiți?” se pune din firul principal."""
+        if getattr(self, "_working", False):
             return
-        action = "înlocuită" if had_title else "adăugată"
+        path = self.file_path
+        self._working = True
+        for btn in (self.clean_btn, self.scan_btn, self.title_btn, self.open_btn):
+            btn.configure(state="disabled")
+        self.set_status("Se generează foaia de titlu...")
+
+        def _title_worker():
+            try:
+                out, action = apply_title_page(path, fields, replace_if_exists=replace)
+                self._title_q.put((True, out, action))
+            except Exception as e:
+                log.exception("Generarea foii de titlu a eșuat: %s", path)
+                self._title_q.put((False, f"✖ Eroare: {e} (detalii în {log_file_path()})", None))
+
+        threading.Thread(target=_title_worker, daemon=True).start()
+        self.root.after(100, lambda: self._poll_title(fields))
+
+    def _poll_title(self, fields: dict):
+        try:
+            ok, out, action = self._title_q.get_nowait()
+        except queue.Empty:
+            self.root.after(100, lambda: self._poll_title(fields))
+            return
+        self._working = False
+        self.clean_btn.configure(state="normal")
+        self.scan_btn.configure(state="normal")
+        self.title_btn.configure(state="normal")
+        if getattr(self, "last_output", None):
+            self.open_btn.configure(state="normal")
+        if not ok:
+            self.set_status(out, warn=True)
+            return
+        if action == "exists":
+            if messagebox.askyesno(
+                    "DocxClean MD",
+                    "Foaia de titlu există deja în document.\nÎnlocuiți?"):
+                self._generate_title(fields, replace=True)
+            else:
+                self.set_status("Foaia de titlu — operațiune anulată.")
+            return
+        verb = "înlocuită" if action == "replaced" else "adăugată"
         # ca la „Curăță Documentul”: butonul de folder devine activ, iar
         # fișierul rezultat rămâne selectat — altfel utilizatorul trebuia
         # să-l caute manual și fluxul părea neterminat
         self.last_output = out
         self.open_btn.configure(state="normal")
         self._set_file(out)
-        self.set_status(f"✔ Foaia de titlu {action}: {os.path.basename(out)} "
+        self.set_status(f"✔ Foaia de titlu {verb}: {os.path.basename(out)} "
                         f"— fișierul e selectat pentru curățare.")
 
     def open_result(self):

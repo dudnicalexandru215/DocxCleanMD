@@ -98,7 +98,7 @@ Ordinea valorilor: stânga / dreapta / sus / jos, în milimetri.
 
 | Preset | Stânga | Dreapta | Sus | Jos |
 |---|---|---|---|---|
-| **Colegiul Tehnic Feroviar (30/20/20/10) — implicit** | 30 mm | 10 mm | 20 mm | 20 mm |
+| **Colegiul Tehnic Feroviar (30/10/20/20) — implicit** | 30 mm | 10 mm | 20 mm | 20 mm |
 | Universal (25/15/20/20) | 25 mm | 15 mm | 20 mm | 20 mm |
 | USM/CNAA (30/15/25/25) | 30 mm | 15 mm | 25 mm | 25 mm |
 
@@ -112,7 +112,7 @@ de setări și se restaurează la următoarea pornire.
 Structură conformă «Model Raport proiect», IP Colegiul Tehnic Feroviar din Bălți:
 TNR 14 pt, bold, centrat, interlat single; după foaia de titlu — page break;
 pagina de titlu nu se numerotează (`different_first_page`). Dacă documentul
-conține deja o foaie de titlu („Ministerul Educaţiei…” / „IP Colegiul…”),
+conține deja o foaie de titlu („Ministerul Educației…” / „IP Colegiul…”),
 aplicația cere confirmare înainte de înlocuire.
 
 Câmpurile completate ultima dată (cu excepția „Nota”) se salvează în configul JSON.

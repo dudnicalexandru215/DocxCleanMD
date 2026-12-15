@@ -132,7 +132,7 @@ Ordinea valorilor: stânga / dreapta / sus / jos, în milimetri.
 
 | Preset | Stânga | Dreapta | Sus | Jos |
 |---|---|---|---|---|
-| **Colegiul Tehnic Feroviar (30/20/20/10) — implicit** | 30 mm | 10 mm | 20 mm | 20 mm |
+| **Colegiul Tehnic Feroviar (30/10/20/20) — implicit** | 30 mm | 10 mm | 20 mm | 20 mm |
 | Universal (25/15/20/20) | 25 mm | 15 mm | 20 mm | 20 mm |
 | USM/CNAA (30/15/25/25) | 30 mm | 15 mm | 25 mm | 25 mm |
 
