@@ -56,15 +56,24 @@ SIZE_SMALL, SIZE_BODY, SIZE_H2, SIZE_TITLE = 12, 14, 17, 20
 def apply_scale(value: float):
     """Mărimea interfeței din Setări (100/125/150%), peste scalarea DPI a
     Windows. Se scalează și widgeturile, și fereastra, altfel conținutul mărit
-    nu mai încape în fereastra de aceeași mărime."""
-    ctk.set_widget_scaling(value)
-    ctk.set_window_scaling(value)
-
-
-def window_scale(window) -> float:
-    """Factorul total cu care customtkinter înmulțește geometria ferestrei."""
+    nu mai încape în fereastra de aceeași mărime.
+    Fără schimbare nu se apelează nimic: la fiecare apel customtkinter fixează
+    fereastra la mărimea de atunci (min = max) pentru o secundă, iar geometria
+    cerută între timp se pierde."""
     from customtkinter.windows.widgets.scaling import ScalingTracker
-    return ScalingTracker.get_window_scaling(window)
+    if ScalingTracker.widget_scaling != value:
+        ctk.set_widget_scaling(value)
+    if ScalingTracker.window_scaling != value:
+        ctk.set_window_scaling(value)
+
+
+def window_scale(window, ui_scale=None) -> float:
+    """Factorul total cu care customtkinter înmulțește geometria ferestrei:
+    scalarea Windows (DPI) ori mărimea din Setări (implicit cea aplicată acum)."""
+    from customtkinter.windows.widgets.scaling import ScalingTracker
+    if ui_scale is None:
+        return ScalingTracker.get_window_scaling(window)
+    return ScalingTracker.get_window_dpi_scaling(window) * ui_scale
 
 
 RADIUS_CTRL = 6      # butoane, câmpuri

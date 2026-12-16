@@ -153,3 +153,19 @@ def test_mistake_finder_button_follows_file_selection(app):
     assert str(app.check_btn.cget("state")) == "disabled"
     app._set_file(os.path.join(os.path.dirname(__file__), "01_intrari", "01_referat_ai.docx"))
     assert str(app.check_btn.cget("state")) == "normal"
+
+
+def test_compare_buttons_only_in_check_mode_and_need_files(app):
+    app.set_mode("check")
+    app._set_file(_fixtures()[0])
+    assert app.compare_row.winfo_manager() == "pack"
+    assert app.group_btn.cget("state") == "disabled"      # o lucrare nu are cu cine
+    app._set_files(_fixtures()[:2])
+    assert app.group_btn.cget("state") == "normal"
+    assert app.versions_btn.cget("state") == "normal"
+    app._set_files(_fixtures()[:3])
+    assert app.versions_btn.cget("state") == "disabled"   # versiuni: exact două
+    assert ".pdf" in app.drop_sub.cget("text")
+    app.set_mode("clean")
+    assert app.compare_row.winfo_manager() == ""
+    assert ".pdf" not in app.drop_sub.cget("text")

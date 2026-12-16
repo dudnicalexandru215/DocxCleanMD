@@ -21,11 +21,12 @@ from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from .. import batch
 from ..ai_traces import format_ai_scan_report, scan_ai_traces
+from ..compare import HIGH_SHARE, MIN_SHOWN, compare_versions, write_group_report
 from ..config import __version__, log
-from ..mistake_finder import KINDS, check_file, write_batch_summary
+from ..mistake_finder import KINDS, check_file, verdict_line, write_batch_summary
 from ..pdf_export import export_pdf, word_available
 from ..pipeline import PROGRESS_STEPS, expand_input_paths, process_document_with_stats
-from ..readers import SUPPORTED_EXTS
+from ..readers import CHECK_EXTS, SUPPORTED_EXTS
 from ..settings import Settings
 from ..summary import summarize_changes
 from ..title_page import apply_title_page
@@ -37,8 +38,9 @@ from .theme import C, PAD, RADIUS_PANEL, button, label
 MODES = {"clean": "Curățare", "check": "Verificare"}
 MAX_ISSUES_SHOWN = 6     # restul problemelor: „și încă N”
 MAX_VISIBLE_FILES = 5    # peste atât: „și încă N documente”
-FILETYPES = [("Documente", " ".join(f"*{e}" for e in sorted(SUPPORTED_EXTS))),
-             ("Document Word", "*.docx")]
+FILE_EXTS = {"clean": SUPPORTED_EXTS, "check": CHECK_EXTS}
+FORMATS_TEXT = {"clean": ".docx, .doc, .odt, .rtf, .txt, .md",
+                "check": ".docx, .doc, .odt, .rtf, .txt, .md, .pdf, .pptx"}
 CHECK_STEPS = [("open", "Deschid documentul"), ("check", "Caut greșelile și urmele AI")]
 
 
@@ -76,6 +78,8 @@ class DocxCleanApp:
         self._results = []          # (idx, ok, rezultat) din lotul curent
         self._batch_q = queue.Queue()   # firul de lucru -> firul principal
         self._scan_q = queue.Queue()
+        self._compare_q = queue.Queue()
+        self._compare_working = False
         self._title_q = queue.Queue()
         self._update_q = queue.Queue()
         self._settings_window = None
@@ -83,17 +87,19 @@ class DocxCleanApp:
         theme.use_accent(self.settings.get("accent"))
         theme.load_fonts(root)
         ctk.set_appearance_mode(self.settings.get("appearance"))
-        theme.apply_scale(self.settings.get("ui_scale"))
-        self.fonts = theme.Fonts()
+        ui_scale = self.settings.get("ui_scale")
 
         root.title(f"DocxClean MD {__version__}")
         root.minsize(500, 600)
         if isinstance(root, ctk.CTk):
             root.configure(fg_color=C["bg"])
-            # fereastra nu iese din ecran nici la 150% pe un laptop cu 768 px
-            scale = theme.window_scale(root)
-            height = min(720, int((root.winfo_screenheight() - 80) / scale))
+            # fereastra nu iese din ecran nici la 150% pe un laptop cu 768 px;
+            # geometria se dă înainte de scalare, ca s-o preia customtkinter
+            scale = theme.window_scale(root, ui_scale)
+            height = min(760, int((root.winfo_screenheight() - 80) / scale))
             root.geometry(f"560x{max(height, 600)}")
+        theme.apply_scale(ui_scale)
+        self.fonts = theme.Fonts()
 
         main = ctk.CTkFrame(root, fg_color=C["bg"], corner_radius=0)
         main.pack(fill="both", expand=True)
@@ -145,8 +151,7 @@ class DocxCleanApp:
         self.drop_title = label(inner, self.fonts, "Trage aici documentele", kind="h2")
         self.drop_title.configure(anchor="center")
         self.drop_title.pack()
-        self.drop_sub = label(inner, self.fonts, ".docx, .doc, .odt, .rtf, .txt, .md",
-                              kind="small")
+        self.drop_sub = label(inner, self.fonts, FORMATS_TEXT["clean"], kind="small")
         self.drop_sub.configure(anchor="center")
         self.drop_sub.pack(pady=(2, 6))
         links = ctk.CTkFrame(inner, fg_color="transparent")
@@ -198,6 +203,15 @@ class DocxCleanApp:
         self.title_btn = button(self.secondary, self.fonts, "Foaia de titlu",
                                 self.open_title_dialog)
         self.title_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0))
+        # comparările sunt acțiuni secundare ale modului Verificare
+        self.compare_row = ctk.CTkFrame(self.actions, fg_color="transparent")
+        self.compare_row.grid_columnconfigure((0, 1), weight=1, uniform="cmp")
+        self.group_btn = button(self.compare_row, self.fonts, "Compară lucrările",
+                                self.start_group_compare)
+        self.group_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+        self.versions_btn = button(self.compare_row, self.fonts, "Compară două versiuni",
+                                   self.start_versions_compare)
+        self.versions_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0))
 
     def _build_progress(self, parent):
         self.progress_frame = ctk.CTkFrame(parent, fg_color="transparent")
@@ -245,13 +259,15 @@ class DocxCleanApp:
         self.mode_switch.set(MODES[mode])
         if save:
             self.settings.set("mode", mode)
-        for widget in (self.clean_btn, self.check_btn, self.secondary):
+        for widget in (self.clean_btn, self.check_btn, self.secondary, self.compare_row):
             widget.pack_forget()
         if mode == "clean":
             self.clean_btn.pack(fill="x")
             self.secondary.pack(fill="x", pady=(8, 0))
         else:
             self.check_btn.pack(fill="x")
+            self.compare_row.pack(fill="x", pady=(8, 0))
+        self.drop_sub.configure(text=FORMATS_TEXT[mode])
         self.on_settings_changed()
         if not self._working:
             self.set_status(self._ready_text())
@@ -292,7 +308,9 @@ class DocxCleanApp:
 
     # ------------------------------------------------------------ stare UI
     def _on_result_resize(self, event):
-        width = max(240, event.width - 24)
+        # event.width e în pixeli reali, wraplength e înmulțit încă o dată cu scalarea
+        from customtkinter.windows.widgets.scaling import ScalingTracker
+        width = max(240, int(event.width / ScalingTracker.get_widget_scaling(self.status)) - 24)
         for widget in (self.status, self.changes_label, self.issues_label):
             widget.configure(wraplength=width)
 
@@ -305,7 +323,7 @@ class DocxCleanApp:
         return f"Gata de {verb}: {what}"
 
     def _refresh_buttons(self):
-        busy = self._working or self._scan_working
+        busy = self._working or self._scan_working or self._compare_working
         has_file = bool(self.files)
         ready = "normal" if has_file and not busy else "disabled"
         self.clean_btn.configure(state=ready)
@@ -313,6 +331,10 @@ class DocxCleanApp:
         single = "normal" if self.file_path and not busy else "disabled"
         self.scan_btn.configure(state=single)
         self.title_btn.configure(state=single)
+        pair = len(self.files) >= 2 and not busy
+        self.group_btn.configure(state="normal" if pair else "disabled")
+        self.versions_btn.configure(
+            state="normal" if pair and len(self.files) == 2 else "disabled")
         self.mode_switch.configure(state="disabled" if busy else "normal")
         has_out = bool(self.last_output and os.path.isfile(self.last_output))
         for btn in (self.open_doc_btn, self.open_btn):
@@ -346,7 +368,7 @@ class DocxCleanApp:
         self._add_paths([p.strip("{}").strip() for p in paths])
 
     def _add_paths(self, paths):
-        accepted, skipped = expand_input_paths(paths)
+        accepted, skipped = expand_input_paths(paths, FILE_EXTS[self.mode])
         if accepted:
             self._set_files(accepted)
         elif not skipped:
@@ -358,7 +380,10 @@ class DocxCleanApp:
     def browse(self):
         if self._working:
             return
-        paths = filedialog.askopenfilenames(title="Alege documentele", filetypes=FILETYPES)
+        exts = " ".join(f"*{e}" for e in sorted(FILE_EXTS[self.mode]))
+        paths = filedialog.askopenfilenames(
+            title="Alege documentele",
+            filetypes=[("Documente", exts), ("Document Word", "*.docx")])
         if paths:
             self._set_files(list(paths))
 
@@ -577,11 +602,11 @@ class DocxCleanApp:
             self.set_status(errors[0][1] if errors else "Nimic de verificat.", kind="error")
             return
         self.last_output = done[-1][1]["docx_path"]
-        lines = [f"{os.path.basename(p)}: {r['total']} locuri marcate" for p, r in done]
+        lines = [f"{os.path.basename(p)}: {verdict_line(r)}" for p, r in done]
         lines += [f"{os.path.basename(p)}: {msg}" for p, msg in errors if p]
         if len(done) == 1 and not errors:
             os.startfile(done[0][1]["html_path"])   # raportul se deschide în browser
-            text = (f"Am marcat {done[0][1]['total']} locuri. Raportul s-a deschis în browser; "
+            text = (f"{verdict_line(done[0][1])}. Raportul s-a deschis în browser; "
                     "copia cu comentarii e _Verificare.docx.")
         else:
             folder = self.settings.get("output", "folder") or os.path.dirname(done[0][0])
@@ -590,6 +615,83 @@ class DocxCleanApp:
             text = (f"Am verificat {len(done)} documente. Rezumatul s-a deschis în browser; "
                     "lângă fiecare document sunt _Verificare.html și _Verificare.docx.")
         self.set_status(text, kind="warning" if errors else "success", changes=lines)
+
+    # ------------------------------------------------------------ comparări
+    def _start_compare(self, busy_text, work):
+        """Comparările rulează pe un fir separat; rezultatul vine prin coadă."""
+        self._compare_working = True
+        self._refresh_buttons()
+        self.set_status(busy_text)
+
+        def worker():
+            try:
+                self._compare_q.put((True, work()))
+            except Exception as e:
+                log.exception("Compararea a eșuat")
+                self._compare_q.put((False, batch.friendly_error(e)))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self.root.after(100, self._poll_compare)
+
+    def _poll_compare(self):
+        try:
+            ok, payload = self._compare_q.get_nowait()
+        except queue.Empty:
+            self.root.after(100, self._poll_compare)
+            return
+        self._compare_working = False
+        self._refresh_buttons()
+        if not ok:
+            self.set_status(str(payload), kind="error")
+            return
+        text, lines, open_path, kind = payload
+        if open_path:
+            os.startfile(open_path)
+        self.set_status(text, kind=kind, changes=lines)
+
+    def start_group_compare(self):
+        if len(self.files) < 2 or self._working or self._compare_working:
+            return
+        paths = list(self.files)
+        folder = self.settings.get("output", "folder") or os.path.dirname(paths[0])
+
+        def work():
+            path, result = write_group_report(paths, folder)
+            # în fereastră doar perechile care contează; toate sunt în raport
+            shown = [p for p in result["pairs"] if p["share"] >= MIN_SHOWN]
+            high = sum(p["share"] >= HIGH_SHARE for p in shown)
+            lines = [f"{os.path.basename(p['a']['path'])} și "
+                     f"{os.path.basename(p['b']['path'])}: {p['share']}% comun"
+                     for p in shown[:MAX_ISSUES_SHOWN]]
+            lines += [f"{os.path.basename(f)}: {msg}" for f, msg in result["errors"]]
+            found = ("nicio pereche cu multe părți comune" if not high else
+                     "o pereche are multe părți comune" if high == 1 else
+                     f"{high} perechi au multe părți comune")
+            text = (f"Am comparat {len(result['docs'])} lucrări: {found}. "
+                    "Raportul s-a deschis în browser.")
+            return text, lines, path, "warning" if result["errors"] else "success"
+
+        self._start_compare(f"Se compară {len(paths)} lucrări...", work)
+
+    def start_versions_compare(self):
+        if len(self.files) != 2 or self._working or self._compare_working:
+            return
+        # versiunea veche e fișierul modificat mai demult
+        old, new = sorted(self.files, key=os.path.getmtime)
+        out_dir = self.settings.get("output", "folder")
+
+        def work():
+            r = compare_versions(old, new, out_dir)
+            self.last_output = r["path"]
+            text = (f"Salvat: {os.path.basename(r['path'])}. Modificările se văd în Word ca "
+                    "revizii (Revizuire > Urmărire modificări).")
+            lines = [f"versiunea veche: {os.path.basename(old)}, "
+                     f"cea nouă: {os.path.basename(new)}",
+                     f"{r['paragraphs']} paragrafe schimbate, {r['inserted']} cuvinte adăugate, "
+                     f"{r['deleted']} șterse"]
+            return text, lines, None, "success"
+
+        self._start_compare("Se compară versiunile...", work)
 
     # ------------------------------------------------------------ scanare AI
     def start_scan(self):

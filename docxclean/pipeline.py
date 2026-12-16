@@ -90,18 +90,19 @@ def expand_docx_paths(paths) -> tuple:
     return list(dict.fromkeys(found)), skipped
 
 
-def expand_input_paths(paths) -> tuple:
+def expand_input_paths(paths, exts=SUPPORTED_EXTS) -> tuple:
     """Ca expand_docx_paths, dar ia toate formatele pe care le citește programul
-    (.docx, .txt, .md, .doc, .odt, .rtf). Folosită de interfață."""
+    (.docx, .txt, .md, .doc, .odt, .rtf; la Verificare și .pdf, .pptx).
+    Folosită de interfață."""
     found, skipped = [], 0
     for path in paths:
         if os.path.isdir(path):
             for folder, _dirs, names in os.walk(path):
                 for name in sorted(names):
-                    if (os.path.splitext(name)[1].lower() in SUPPORTED_EXTS
+                    if (os.path.splitext(name)[1].lower() in exts
                             and not name.startswith("~$") and not _OWN_OUTPUT_RE.search(name)):
                         found.append(os.path.join(folder, name))
-        elif os.path.splitext(path)[1].lower() in SUPPORTED_EXTS:
+        elif os.path.splitext(path)[1].lower() in exts:
             found.append(path)
         else:
             skipped += 1
