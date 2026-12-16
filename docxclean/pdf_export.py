@@ -16,7 +16,6 @@ INCLUDETEXT, INCLUDEPICTURE sau LINK ar încărca fișiere și adrese din docume
 """
 
 import os
-import re
 import subprocess
 import sys
 
@@ -51,36 +50,76 @@ try {
 """
 
 
-# câmpuri care încarcă fișiere sau adrese externe la actualizare
-_EXTERNAL_FIELD_RE = re.compile(r"^\s*(INCLUDETEXT|INCLUDEPICTURE|INCLUDE|LINK|DDE|DDEAUTO|IMPORT)\b",
-                                re.IGNORECASE)
+# Câmpuri pe care Word le poate actualiza fără să citească nimic din afara
+# documentului. Orice alt câmp (INCLUDEPICTURE, LINK, DDE, câmpuri noi pe care
+# nu le cunoaștem) se blochează: listă de permise, nu de interzise.
+_SAFE_FIELDS = {"TOC", "PAGE", "NUMPAGES", "SECTIONPAGES", "SECTION", "PAGEREF", "REF",
+                "SEQ", "STYLEREF", "HYPERLINK", "DATE", "TIME", "CREATEDATE", "SAVEDATE",
+                "PRINTDATE", "TITLE", "AUTHOR", "NUMWORDS", "NOTEREF", "TC", "XE", "INDEX",
+                "LISTNUM", "AUTONUM", "AUTONUMLGL", "AUTONUMOUT", "SYMBOL", "QUOTE", "="}
+_HYPERLINK_RELTYPE = "/hyperlink"
+_TEMPLATE_RELTYPE = "/attachedTemplate"
+
+
+def _field_name(instr: str) -> str:
+    words = (instr or "").split()
+    return words[0].upper() if words else ""
+
+
+def _lock_unsafe_fields(root) -> int:
+    locked = 0
+    for fld in root.iter(qn("w:fldSimple")):
+        if _field_name(fld.get(qn("w:instr"))) not in _SAFE_FIELDS:
+            fld.set(qn("w:fldLock"), "1")
+            locked += 1
+    # câmpuri complexe: begin ... instrText ... separate/end, pot fi imbricate;
+    # instrucțiunea se adună din toate instrText-urile câmpului curent
+    stack = []
+    for el in root.iter(qn("w:fldChar"), qn("w:instrText")):
+        if el.tag == qn("w:instrText"):
+            if stack:
+                stack[-1][1].append(el.text or "")
+            continue
+        kind = el.get(qn("w:fldCharType"))
+        if kind == "begin":
+            stack.append((el, []))
+        elif kind == "end" and stack:
+            begin, parts = stack.pop()
+            if _field_name("".join(parts)) not in _SAFE_FIELDS:
+                begin.set(qn("w:fldLock"), "1")
+                locked += 1
+    return locked
 
 
 def _prepare_for_word(docx_path: str) -> int:
-    """Blochează câmpurile externe (w:fldLock) și scoate „actualizează câmpurile
-    la deschidere”, ca Word să nu le evalueze la Open/export. Returnează câte
-    câmpuri au fost blocate."""
+    """Pregătește fișierul pentru Word: blochează câmpurile care nu sunt pe
+    lista de permise în toate părțile (corp, antete, note, comentarii), scoate
+    „actualizează câmpurile la deschidere” și șablonul atașat. Dacă rămân
+    legături externe (imagini legate, obiecte OLE, subdocumente), refuză:
+    Word le-ar încărca de pe disc sau din rețea. Returnează câmpurile blocate."""
     doc = Document(docx_path)
+    settings = doc.settings.element
+    for tag in ("w:updateFields", "w:attachedTemplate"):
+        el = settings.find(qn(tag))
+        if el is not None:
+            settings.remove(el)
     locked = 0
-    roots = [doc.element.body] + [s.header._element for s in doc.sections] \
-        + [s.footer._element for s in doc.sections]
-    for root in roots:
-        for fld in root.iter(qn("w:fldSimple")):
-            if _EXTERNAL_FIELD_RE.match(fld.get(qn("w:instr")) or ""):
-                fld.set(qn("w:fldLock"), "1")
-                locked += 1
-        begin = None
-        for el in root.iter(qn("w:fldChar"), qn("w:instrText")):
-            if el.tag == qn("w:fldChar"):
-                kind = el.get(qn("w:fldCharType"))
-                begin = el if kind == "begin" else (None if kind == "end" else begin)
-            elif begin is not None and _EXTERNAL_FIELD_RE.match(el.text or ""):
-                begin.set(qn("w:fldLock"), "1")
-                locked += 1
-                begin = None
-    update = doc.settings.element.find(qn("w:updateFields"))
-    if update is not None:
-        update.getparent().remove(update)
+    external = set()
+    for part in doc.part.package.iter_parts():
+        element = getattr(part, "_element", None)
+        if element is not None:
+            locked += _lock_unsafe_fields(element)
+        for rid, rel in list(part.rels.items()):
+            if not rel.is_external or rel.reltype.endswith(_HYPERLINK_RELTYPE):
+                continue
+            if rel.reltype.endswith(_TEMPLATE_RELTYPE):
+                part.rels.pop(rid)
+            else:
+                external.add(rel.reltype.rsplit("/", 1)[-1])
+    if external:
+        raise ValueError("Documentul conține elemente legate din afara lui ("
+                         + ", ".join(sorted(external)) + "). Pentru siguranță PDF-ul nu se "
+                         "creează automat: salvează-l din Word cu Fișier, Salvare ca PDF.")
     doc.save(docx_path)
     return locked
 
@@ -112,7 +151,7 @@ def export_pdf(docx_path: str, update_docx: bool = True) -> str:
         raise ValueError("Exportul PDF are nevoie de Microsoft Word instalat pe calculator.")
     locked = _prepare_for_word(docx_path)
     if locked:
-        log.warning("Export PDF: %d câmpuri externe blocate în %s", locked, docx_path)
+        log.warning("Export PDF: %d câmpuri blocate în %s", locked, docx_path)
     pdf_path = os.path.splitext(docx_path)[0] + ".pdf"
     env = dict(os.environ, DCX_SRC=os.path.abspath(docx_path),
                DCX_PDF=os.path.abspath(pdf_path),

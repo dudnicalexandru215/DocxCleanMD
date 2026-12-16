@@ -972,8 +972,7 @@ def _text_roots(doc):
 
 def _fix_ro_diacritics(doc) -> int:
     """Înlocuiește ş ţ (sedilă) cu ș ț (virgulă) în tot documentul.
-    Rulează înainte de _set_doc_language, ca să vadă limba originală a
-    run-urilor: textul marcat turcă/azeră etc. nu se schimbă."""
+    Textul marcat turcă/azeră etc. (w:lang) nu se schimbă."""
     changed = 0
     for root in _text_roots(doc):
         for r in root.iter(qn("w:r")):
@@ -1122,6 +1121,9 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
     afișat în interfață ca listă „Ce s-a schimbat”."""
     if stats is None:
         stats = {}
+    # primul pas: formatarea de mai jos pune ro-RO pe run-uri și ar ascunde
+    # limba originală (textul turcesc își păstrează sedila)
+    stats["diacritics"] = _fix_ro_diacritics(doc)
     _strip_watermarks(doc)  # watermark plutitor detectat automat, orice document
     _remove_empty_paragraphs(doc)
     _clean_metadata(doc)  # rsid + date template + customXml (înainte de formatare)
@@ -1358,7 +1360,6 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
     # --- Cuprins (TOC) + numerotare pagini + limbă ro-RO + bibliografie ---
     stats["toc"] = insert_toc(doc) if add_toc else 0
     _add_page_numbers(doc)
-    stats["diacritics"] = _fix_ro_diacritics(doc)
     _set_doc_language(doc)
     stats["bibliography"] = _format_bibliography(doc)
     stats["preset"] = preset

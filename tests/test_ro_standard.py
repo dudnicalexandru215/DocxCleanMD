@@ -74,7 +74,7 @@ def test_pdf_path_with_quotes_goes_through_environment(tmp_path, monkeypatch):
     pdf = pdf_export.export_pdf(str(src))
     assert pdf.endswith("Raport 'final'.pdf")
     assert calls["env"]["DCX_SRC"].endswith("Raport 'final'.docx")
-    assert not any("final" in a for a in calls["args"])
+    assert not any("Raport" in a for a in calls["args"])
 
 
 def test_external_fields_are_locked_before_word(tmp_path):
@@ -88,8 +88,20 @@ def test_external_fields_are_locked_before_word(tmp_path):
     toc = OxmlElement("w:fldSimple")
     toc.set(qn("w:instr"), ' TOC \\o "1-3" ')
     doc.add_paragraph()._p.append(toc)
+    para3 = doc.add_paragraph()
+    for xml_tag, attr in (("w:fldChar", "begin"), ("w:instrText", " LI"),
+                          ("w:instrText", 'NK Excel.Sheet "C:\\a.xlsx" '),
+                          ("w:fldChar", "end")):
+        run = para3.add_run()
+        el = OxmlElement(xml_tag)
+        if xml_tag == "w:fldChar":
+            el.set(qn("w:fldCharType"), attr)
+        else:
+            el.text = attr
+        run._r.append(el)
     doc.save(src)
-    assert pdf_export._prepare_for_word(str(src)) == 1
+    # LINK împărțit în două instrText tot e recunoscut și blocat
+    assert pdf_export._prepare_for_word(str(src)) == 2
     fields = list(Document(src).element.body.iter(qn("w:fldSimple")))
     assert fields[0].get(qn("w:fldLock")) == "1"
     assert fields[1].get(qn("w:fldLock")) is None
@@ -145,3 +157,16 @@ def test_compliance_clean_report_has_no_issues():
     doc.add_paragraph("Autor A. Carte.")
     doc.add_paragraph("Autor B. Articol.")
     assert check_compliance(doc) == []
+
+
+def test_external_linked_image_blocks_pdf_export(tmp_path):
+    import pytest
+    from docx.opc.constants import RELATIONSHIP_TYPE as RT
+
+    from docxclean import pdf_export
+    src = tmp_path / "legat.docx"
+    doc = Document()
+    doc.part.relate_to(r"file://server/share/logo.png", RT.IMAGE, is_external=True)
+    doc.save(src)
+    with pytest.raises(ValueError, match="legate din afara"):
+        pdf_export._prepare_for_word(str(src))
