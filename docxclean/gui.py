@@ -153,7 +153,7 @@ class DocxCleanApp:
         self._update_q = queue.Queue()
         self._check_working = False
 
-        ctk.set_appearance_mode(self.cfg.get("appearance", "system"))
+        ctk.set_appearance_mode(self.cfg.get("appearance", "light"))
 
         self.f_title = ctk.CTkFont(family=FONT_FAMILY, size=20, weight="bold")
         self.f_h2 = ctk.CTkFont(family=FONT_FAMILY, size=15, weight="bold")
@@ -344,7 +344,7 @@ class DocxCleanApp:
         theme_row.pack(fill="x", padx=12, pady=(12, 12))
         ctk.CTkLabel(theme_row, text="Tema interfeței", font=self.f_small,
                      text_color=C["muted"]).pack(side="left")
-        current = self.cfg.get("appearance", "system")
+        current = self.cfg.get("appearance", "light")
         self.theme_menu = ctk.CTkOptionMenu(
             theme_row, values=[label for _k, label in _APPEARANCE],
             command=self._on_theme, width=150, font=self.f_body,
@@ -368,7 +368,7 @@ class DocxCleanApp:
         self.scan_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
         self.title_btn = self._button(secondary, "Foaia de titlu", self.open_title_dialog)
         self.title_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0))
-        self.check_btn = self._button(secondary, "Găsește greșelile (Mistake-Finder)",
+        self.check_btn = self._button(secondary, "Găsește greșelile",
                                       self.start_check)
         self.check_btn.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(8, 0))
 
@@ -391,7 +391,7 @@ class DocxCleanApp:
         self.result_frame = ctk.CTkFrame(parent, fg_color="transparent")
         self.result_frame.pack(fill="both", expand=True, padx=PAD, pady=(12, PAD))
         self.status = ctk.CTkLabel(self.result_frame, text="Alege un document .docx ca să începi.",
-                                   font=self.f_body_bold, text_color=C["text"],
+                                   font=self.f_body, text_color=C["text"],
                                    justify="left", anchor="w", wraplength=440)
         self.status.pack(fill="x")
         self.changes_label = ctk.CTkLabel(self.result_frame, text="", font=self.f_small,
@@ -1044,7 +1044,7 @@ class DocxCleanApp:
             self.root.after(100, self._poll_check)
             return
         self._check_working = False
-        self.check_btn.configure(text="Găsește greșelile (Mistake-Finder)")
+        self.check_btn.configure(text="Găsește greșelile")
         self._refresh_buttons()
         done = [r for _p, ok, r in results if ok]
         errors = [f"{os.path.basename(p)}: {r}" for p, ok, r in results if not ok]

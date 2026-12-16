@@ -127,6 +127,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
   outline-offset: 2px;
 }
 button:disabled { cursor: not-allowed; opacity: 0.55; }
+.primary:disabled { background: var(--surface-alt); color: var(--muted); opacity: 1; }
 .primary { background: var(--accent); color: var(--on-accent); border: 0; font-weight: 600; }
 .primary:hover:not(:disabled) { background: var(--accent-hover); }
 .secondary { background: transparent; color: var(--text); border: 1px solid var(--border-ctrl); }

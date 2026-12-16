@@ -1181,16 +1181,16 @@ def _generator_fingerprint(doc, pkg_parts, meta, em_dash_per_1000=0.0, words_cou
     if codes & {"generator_name_in_metadata", "python_docx_default_date"}:
         # dovezile definitive de generator nu se anulează cu elemente „umane”
         verdict_code = "confirmed_programmatic"
-        verdict_ro = "GENERAT PROGRAMMATIC — confirmat tehnic (metadate/șablon)"
+        verdict_ro = "Generat programatic, confirmat tehnic (metadate, șablon)"
     elif effective >= 45:
         verdict_code = "likely_programmatic"
-        verdict_ro = "Amprentă tipică generării automate — foarte probabilă"
+        verdict_ro = "Amprentă tipică generării automate, foarte probabilă"
     elif effective >= 25:
         verdict_code = "suspect_programmatic"
-        verdict_ro = "Amprentă suspectă de generare automată — posibilă"
+        verdict_ro = "Amprentă suspectă de generare automată, posibilă"
     elif effective >= 10:
         verdict_code = "weak_fingerprint"
-        verdict_ro = "Câteva elemente atipice — neconcludent"
+        verdict_ro = "Câteva elemente atipice, neconcludent"
     else:
         verdict_code = "none"
         verdict_ro = "Nicio amprentă de generator/vizuală detectată"
