@@ -127,6 +127,8 @@ def summarize_changes(stats: dict) -> list:
     if links:
         lines.append(f"{links} linkuri curățate de parametri AI")
     rm = stats.get("rm") or {}
+    if rm.get("diacritics"):
+        lines.append(f"{rm['diacritics']} litere ş/ţ cu sedilă înlocuite cu ș/ț")
     if rm.get("headings"):
         lines.append(f"{rm['headings']} titluri curățate și numerotate")
     captions = rm.get("captions_renumbered", 0) + rm.get("captions_moved", 0)

@@ -940,6 +940,57 @@ def _ancestor_para(r_elem, doc):
     return Paragraph(el, doc) if el is not None else None
 
 
+# ş ţ cu sedilă (turcă) -> ș ț cu virgulă dedesubt (română corectă, U+0219/U+021B)
+_CEDILLA_TO_COMMA = str.maketrans({"\u015f": "\u0219", "\u015e": "\u0218",
+                                   "\u0163": "\u021b", "\u0162": "\u021a"})
+# limbi în care sedila e corectă: textul lor rămâne neatins
+_CEDILLA_LANGS = ("tr", "az", "ku", "tk", "gag")
+
+
+def _text_roots(doc):
+    """Corpul, antetele/subsolurile tuturor secțiunilor și notele de subsol."""
+    roots, seen = [doc.element.body], set()
+    for section in doc.sections:
+        for part in (section.header, section.first_page_header, section.even_page_header,
+                     section.footer, section.first_page_footer, section.even_page_footer):
+            try:
+                el = part._element
+            except Exception:
+                log.debug("antet/subsol inaccesibil", exc_info=True)
+                continue
+            if id(el) not in seen:
+                seen.add(id(el))
+                roots.append(el)
+    for rel in doc.part.rels.values():
+        if rel.reltype.endswith(("/footnotes", "/endnotes")):
+            try:
+                roots.append(rel.target_part.element)
+            except AttributeError:
+                log.debug("note fără XML parsat", exc_info=True)
+    return roots
+
+
+def _fix_ro_diacritics(doc) -> int:
+    """Înlocuiește ş ţ (sedilă) cu ș ț (virgulă) în tot documentul.
+    Rulează înainte de _set_doc_language, ca să vadă limba originală a
+    run-urilor: textul marcat turcă/azeră etc. nu se schimbă."""
+    changed = 0
+    for root in _text_roots(doc):
+        for r in root.iter(qn("w:r")):
+            rpr = r.find(qn("w:rPr"))
+            lang = rpr.find(qn("w:lang")) if rpr is not None else None
+            val = (lang.get(qn("w:val")) or "").lower() if lang is not None else ""
+            if val.split("-")[0] in _CEDILLA_LANGS:
+                continue
+            for t in r.iter(qn("w:t")):
+                if t.text:
+                    new = t.text.translate(_CEDILLA_TO_COMMA)
+                    if new != t.text:
+                        changed += sum(1 for a, b in zip(t.text, new, strict=True) if a != b)
+                        t.text = new
+    return changed
+
+
 def _set_doc_language(doc):
     """Limba ro-RO peste tot (verificare ortografie): docDefaults, TOATE
     stilurile (Heading incluse — fără ea Word arată limba moștenită en-US
@@ -1307,6 +1358,7 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
     # --- Cuprins (TOC) + numerotare pagini + limbă ro-RO + bibliografie ---
     stats["toc"] = insert_toc(doc) if add_toc else 0
     _add_page_numbers(doc)
+    stats["diacritics"] = _fix_ro_diacritics(doc)
     _set_doc_language(doc)
     stats["bibliography"] = _format_bibliography(doc)
     stats["preset"] = preset
