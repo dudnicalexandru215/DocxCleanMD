@@ -41,6 +41,13 @@ public class IncomingFilePlugin extends Plugin {
             return;
         }
         JSObject event = new JSObject();
+        if (!isForeignContent(uri)) {
+            // altă aplicație ar putea cere așa să citim fișierele noastre private
+            Logger.warn("IncomingFile", "URI respins: " + uri.getScheme() + "://" + uri.getAuthority());
+            event.put("error", "Documentul primit nu poate fi deschis.");
+            notifyListeners("fileOpened", event, true);
+            return;
+        }
         try {
             event.put("name", displayName(uri));
             event.put("data", Base64.encodeToString(readAll(uri), Base64.NO_WRAP));
@@ -49,6 +56,15 @@ public class IncomingFilePlugin extends Plugin {
             event.put("error", "Nu am putut deschide documentul primit.");
         }
         notifyListeners("fileOpened", event, true);
+    }
+
+    /** Doar content:// de la alt furnizor decât al nostru (FileProvider-ul aplicației). */
+    private boolean isForeignContent(Uri uri) {
+        if (!"content".equals(uri.getScheme()) || uri.getAuthority() == null) {
+            return false;
+        }
+        String own = getContext().getPackageName();
+        return !uri.getAuthority().equals(own) && !uri.getAuthority().startsWith(own + ".");
     }
 
     private String displayName(Uri uri) {
@@ -83,7 +99,12 @@ public class IncomingFilePlugin extends Plugin {
                     throw new IOException("fișier prea mare");
                 }
             }
-            return out.toByteArray();
+            byte[] bytes = out.toByteArray();
+            // un .docx e o arhivă ZIP: începe cu „PK\u0003\u0004”
+            if (bytes.length < 4 || bytes[0] != 'P' || bytes[1] != 'K' || bytes[2] != 3 || bytes[3] != 4) {
+                throw new IOException("nu e un document .docx");
+            }
+            return bytes;
         }
     }
 }
