@@ -100,7 +100,7 @@ public class IncomingFilePlugin extends Plugin {
                 }
             }
             byte[] bytes = out.toByteArray();
-            // un .docx e o arhivă ZIP: începe cu „PK\u0003\u0004”
+            // un .docx e o arhivă ZIP: primii octeți sunt P K 03 04
             if (bytes.length < 4 || bytes[0] != 'P' || bytes[1] != 'K' || bytes[2] != 3 || bytes[3] != 4) {
                 throw new IOException("nu e un document .docx");
             }
