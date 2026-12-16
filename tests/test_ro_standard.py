@@ -93,3 +93,55 @@ def test_external_fields_are_locked_before_word(tmp_path):
     fields = list(Document(src).element.body.iter(qn("w:fldSimple")))
     assert fields[0].get(qn("w:fldLock")) == "1"
     assert fields[1].get(qn("w:fldLock")) is None
+
+
+# --- verificarea conformității (de verificat manual) -------------------------
+
+def _codes(issues):
+    return [i["code"] for i in issues]
+
+
+def test_compliance_finds_content_problems():
+    import os
+
+    from docx.shared import Mm
+
+    from docxclean.compliance import check_compliance
+    icon = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "icon.png")
+    doc = Document()
+    doc.add_paragraph("Introducere", style="Heading 1")
+    doc.add_paragraph("Tema e studiată în [1] și în [5].")
+    doc.add_paragraph("Analiza", style="Heading 1")
+    doc.add_paragraph("Detalii", style="Heading 3")             # sare peste nivelul 2
+    doc.add_paragraph().add_run().add_picture(icon, width=Mm(20))
+    doc.add_paragraph("Text după imagine, fără legendă.")
+    doc.add_table(rows=1, cols=1)                              # fără „Tabelul N” deasupra
+    doc.add_paragraph("Secțiune goală", style="Heading 2")
+    doc.add_paragraph("Bibliografie", style="Heading 1")
+    for source in ("Autor A. Carte.", "Autor B. Articol.", "Autor C. Site."):
+        doc.add_paragraph(source)
+    issues = check_compliance(doc)
+    codes = _codes(issues)
+    assert "heading_skip" in codes
+    assert "figure_no_caption" in codes
+    assert "table_no_title" in codes
+    assert "empty_section" in codes
+    uncited = next(i for i in issues if i["code"] == "uncited_sources")
+    assert "[2], [3]" in uncited["message"]
+    assert "[5]" in next(i for i in issues if i["code"] == "citation_without_source")["message"]
+    assert any(i["code"] == "missing_part" and "Concluzii" in i["message"] for i in issues)
+
+
+def test_compliance_clean_report_has_no_issues():
+    from docxclean.compliance import check_compliance
+    doc = Document()
+    doc.add_paragraph("Introducere", style="Heading 1")
+    doc.add_paragraph("Conform surselor [1-2], tema e actuală.")
+    doc.add_paragraph("Tabelul 1. Date de test")
+    doc.add_table(rows=1, cols=1)
+    doc.add_paragraph("Concluzii", style="Heading 1")
+    doc.add_paragraph("Rezultatele confirmă ipoteza.")
+    doc.add_paragraph("Bibliografie", style="Heading 1")
+    doc.add_paragraph("Autor A. Carte.")
+    doc.add_paragraph("Autor B. Articol.")
+    assert check_compliance(doc) == []

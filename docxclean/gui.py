@@ -87,6 +87,8 @@ _VERDICT_LEVELS = {
     "none":                   ("Nicio amprentă de generator", "accent_text"),
 }
 
+_MAX_ISSUES_SHOWN = 6   # restul problemelor: „și încă N”
+
 _APPEARANCE = [("system", "Ca sistemul"), ("light", "Luminoasă"), ("dark", "Întunecată")]
 
 
@@ -412,6 +414,11 @@ class DocxCleanApp:
                                           text_color=C["muted"], justify="left",
                                           anchor="w", wraplength=440)
         self.changes_label.pack(fill="x", pady=(4, 0))
+        # probleme de conținut pe care programul nu le repară (compliance.py)
+        self.issues_label = ctk.CTkLabel(self.result_frame, text="", font=self.f_small,
+                                         text_color=C["warning"], justify="left",
+                                         anchor="w", wraplength=440)
+        self.issues_label.pack(fill="x", pady=(8, 0))
         links = ctk.CTkFrame(self.result_frame, fg_color="transparent")
         links.pack(fill="x", pady=(4, 0))
         self.open_doc_btn = self._button(links, "Deschide documentul", self.open_document,
@@ -426,6 +433,7 @@ class DocxCleanApp:
         width = max(240, event.width - 8)
         self.status.configure(wraplength=width)
         self.changes_label.configure(wraplength=width)
+        self.issues_label.configure(wraplength=width)
 
     def _refresh_buttons(self):
         busy = self._working or self._scan_working
@@ -460,13 +468,21 @@ class DocxCleanApp:
             self.adv_frame.pack_forget()
             self.adv_toggle.configure(text="Setări avansate  ▸")
 
-    def set_status(self, text, kind="normal", changes=None):
+    def set_status(self, text, kind="normal", changes=None, issues=None):
         """kind: normal / success / warning / error. Starea se vede din text
         („Salvat”, „Eroare”), culoarea doar o întărește."""
         color = {"error": C["danger"], "warning": C["warning"],
                  "success": C["accent_text"]}.get(kind, C["text"])
         self.status.configure(text=text, text_color=color)
         self.changes_label.configure(text="\n".join(f"• {c}" for c in (changes or [])))
+        if issues:
+            listed = "\n".join(f"• {i['message']}" for i in issues[:_MAX_ISSUES_SHOWN])
+            more = len(issues) - _MAX_ISSUES_SHOWN
+            if more > 0:
+                listed += f"\n• și încă {more}"
+            self.issues_label.configure(text=f"De verificat manual ({len(issues)}):\n{listed}")
+        else:
+            self.issues_label.configure(text="")
 
     # ------------------------------------------------------------ preseturi / temă
     def _show_preset(self):
@@ -672,7 +688,9 @@ class DocxCleanApp:
             if ok:
                 self._outputs.append(payload)
                 self._last_stats = stats or {}
-                self._set_row_state(idx, "salvat", "success")
+                n_issues = len((stats or {}).get("compliance") or [])
+                self._set_row_state(idx, f"salvat, {n_issues} de verificat" if n_issues
+                                    else "salvat", "success")
             else:
                 self._errors.append((self.files[idx], payload))
                 self._set_row_state(idx, "eroare", "error")
@@ -694,7 +712,8 @@ class DocxCleanApp:
             changes = summarize_changes(self._last_stats) or ["documentul era deja curat"]
             if not self.sw_rm.get():
                 changes.append("standardul RM nu a fost aplicat (oprit în setări)")
-            self.set_status(text, kind="success", changes=changes)
+            self.set_status(text, kind="success", changes=changes,
+                            issues=self._last_stats.get("compliance"))
         elif self._outputs and not self._errors:
             self.set_status(f"Salvate {len(self._outputs)} documente, lângă originale.",
                             kind="success")

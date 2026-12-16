@@ -7,6 +7,7 @@ from docx import Document
 
 from .ai_clean import clean_ai_slop
 from .ai_traces import _quick_problem_char_count
+from .compliance import check_compliance
 from .config import log
 from .rm_standard import apply_rm_standard
 
@@ -103,6 +104,8 @@ def process_document(src_path: str, do_ai: bool, do_rm: bool,
         rm_stats = stats.setdefault("rm", {}) if stats is not None else None
         apply_rm_standard(doc, strict=strict, add_toc=add_toc, preset=preset,
                           header_text=header_text, stats=rm_stats)
+        if stats is not None:
+            stats["compliance"] = check_compliance(doc)
     if not do_ai and not do_rm:
         raise ValueError("Selectează cel puțin o opțiune de curățare.")
     if stats is not None and do_ai and deep_ai and stats.get("invisible_before") is not None:
