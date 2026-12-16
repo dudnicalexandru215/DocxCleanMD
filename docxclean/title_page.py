@@ -1,9 +1,7 @@
 """Generatorul foii de titlu (Model Raport proiect, CTF Bălți)."""
 
-import os
 from datetime import datetime
 
-from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
@@ -11,6 +9,7 @@ from docx.text.paragraph import Paragraph
 
 from .config import FONT_MAIN, LANG_RO, TITLE_DEFAULTS, TITLE_PAGE_STYLE, XML_SPACE, log
 from .pipeline import save_document
+from .readers import open_document
 from .rm_standard import _is_title_page_text, _make_page_break_para, _para_full_text, heading_level
 from .xml_utils import _ensure_rpr, _run_has_image, _set_lang_in_rpr
 
@@ -224,19 +223,15 @@ def insert_title_page(doc, fields: dict) -> int:
     return len(els)
 
 
-def apply_title_page(src_path: str, fields: dict, replace_if_exists=True):
+def apply_title_page(src_path: str, fields: dict, replace_if_exists=True, output=None):
     """Deschide documentul, înlocuiește (opțional) titlul existent, inserează
-    foaia de titlu și salvează ca *_Curat.docx.
+    foaia de titlu și salvează ca *_Curat.docx (output: OutputOptions din Setări).
     Returnează (out_path, actiune); actiune in {'inserted','replaced','exists'}."""
-    if not os.path.isfile(src_path):
-        raise ValueError(f"Fișierul nu există: {src_path}")
-    if not os.path.splitext(src_path)[1].lower() == ".docx":
-        raise ValueError("Doar fișierele .docx sunt suportate.")
-    doc = Document(src_path)
+    doc = open_document(src_path)
     had_title = doc_has_title_page(doc)
     if had_title and not replace_if_exists:
         return None, "exists"
     if had_title:
         remove_title_page(doc)
     insert_title_page(doc, fields)
-    return save_document(doc, src_path), ("replaced" if had_title else "inserted")
+    return save_document(doc, src_path, output), ("replaced" if had_title else "inserted")

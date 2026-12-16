@@ -2,6 +2,7 @@
 
 import os
 import re
+from dataclasses import dataclass
 
 from docx import Document
 
@@ -9,6 +10,7 @@ from .ai_clean import clean_ai_slop
 from .ai_traces import _quick_problem_char_count
 from .compliance import check_compliance
 from .config import log
+from .readers import SUPPORTED_EXTS, open_document
 from .rm_standard import apply_rm_standard
 
 # ---------------------------------------------------------------------------
@@ -16,28 +18,46 @@ from .rm_standard import apply_rm_standard
 # ---------------------------------------------------------------------------
 
 
-_CURAT_SUFFIX_RE = re.compile(r"_Curat(?:_\d+)?$", re.IGNORECASE)
+DEFAULT_SUFFIX = "_Curat"
+_SUFFIX_OK_RE = re.compile(r"^[\w\-. ]{1,30}$")
 
 
-def _output_candidates(src_path: str):
+@dataclass(frozen=True)
+class OutputOptions:
+    """Unde se salvează rezultatul: folder gol = lângă original."""
+    folder: str = ""
+    suffix: str = DEFAULT_SUFFIX
+
+    def clean_suffix(self) -> str:
+        # sufixul vine din setări: fără separatoare de cale sau caractere interzise
+        return self.suffix if _SUFFIX_OK_RE.match(self.suffix or "") else DEFAULT_SUFFIX
+
+
+def _output_candidates(src_path: str, output=None):
     """Numele posibile ale rezultatului, în ordine: <nume>_Curat.docx,
-    <nume>_Curat_2.docx, ... Sufixul _Curat existent nu se mai dublează
-    (foaie de titlu -> curățare dădea înainte „x_Curat_Curat.docx”), iar
-    fișierul sursă nu e suprascris niciodată."""
+    <nume>_Curat_2.docx, ... Sufixul existent nu se mai dublează (foaie de
+    titlu -> curățare dădea înainte „x_Curat_Curat.docx”), iar fișierul
+    sursă nu e suprascris niciodată."""
+    output = output or OutputOptions()
+    suffix = output.clean_suffix()
     base, _ = os.path.splitext(src_path)
-    base = _CURAT_SUFFIX_RE.sub("", base)
+    if output.folder:
+        base = os.path.join(output.folder, os.path.basename(base))
+    base = re.sub(re.escape(suffix) + r"(?:_\d+)?$", "", base, flags=re.IGNORECASE)
     src_norm = os.path.normcase(os.path.abspath(src_path))
     for i in range(1, 100):
-        cand = f"{base}_Curat.docx" if i == 1 else f"{base}_Curat_{i}.docx"
+        cand = f"{base}{suffix}.docx" if i == 1 else f"{base}{suffix}_{i}.docx"
         if os.path.normcase(os.path.abspath(cand)) != src_norm:
             yield cand
 
 
-def save_document(doc, src_path: str) -> str:
+def save_document(doc, src_path: str, output=None) -> str:
     """Salvează ca <nume>_Curat.docx (cu fallback _Curat_2, _Curat_3... dacă
     fișierul e deschis în Word sau e protejat la scriere)."""
+    if output and output.folder:
+        os.makedirs(output.folder, exist_ok=True)
     out_path = None
-    for out_path in _output_candidates(src_path):
+    for out_path in _output_candidates(src_path, output):
         try:
             doc.save(out_path)
             return out_path
@@ -64,6 +84,24 @@ def expand_docx_paths(paths) -> tuple:
                             and not _OWN_OUTPUT_RE.search(name)):
                         found.append(os.path.join(folder, name))
         elif path.lower().endswith(".docx"):
+            found.append(path)
+        else:
+            skipped += 1
+    return list(dict.fromkeys(found)), skipped
+
+
+def expand_input_paths(paths) -> tuple:
+    """Ca expand_docx_paths, dar ia toate formatele pe care le citește programul
+    (.docx, .txt, .md, .doc, .odt, .rtf). Folosită de interfață."""
+    found, skipped = [], 0
+    for path in paths:
+        if os.path.isdir(path):
+            for folder, _dirs, names in os.walk(path):
+                for name in sorted(names):
+                    if (os.path.splitext(name)[1].lower() in SUPPORTED_EXTS
+                            and not name.startswith("~$") and not _OWN_OUTPUT_RE.search(name)):
+                        found.append(os.path.join(folder, name))
+        elif os.path.splitext(path)[1].lower() in SUPPORTED_EXTS:
             found.append(path)
         else:
             skipped += 1
@@ -106,8 +144,11 @@ PROGRESS_STEPS = [
 
 def process_document(src_path: str, do_ai: bool, do_rm: bool,
                      strict=False, add_toc=True, preset=None, header_text=None,
-                     deep_ai: bool = True, stats=None, progress=None) -> str:
-    """progress (opțional): funcție apelată cu cheia pasului din PROGRESS_STEPS
+                     deep_ai: bool = True, stats=None, progress=None, profile=None,
+                     output=None) -> str:
+    """profile: FormatProfile pentru standardul RM (altfel presetul inclus `preset`).
+    output: OutputOptions (folder, sufix); implicit lângă original, cu _Curat.
+    progress (opțional): funcție apelată cu cheia pasului din PROGRESS_STEPS
     înainte de fiecare pas. Poate arunca OperationCancelled ca să oprească
     procesarea; fișierul sursă rămâne neatins, rezultatul nu se salvează."""
     def _step(key):
@@ -115,7 +156,7 @@ def process_document(src_path: str, do_ai: bool, do_rm: bool,
             progress(key)
 
     _step("open")
-    doc = open_docx(src_path)
+    doc = open_document(src_path)
 
     # Pentru raportul GUI/CLI: numărăm caracterele problematice înainte/după
     # (doar când ni se cere statistica — apelurile vechi rămân rapide ca înainte)
@@ -131,7 +172,7 @@ def process_document(src_path: str, do_ai: bool, do_rm: bool,
         _step("rm")
         rm_stats = stats.setdefault("rm", {}) if stats is not None else None
         apply_rm_standard(doc, strict=strict, add_toc=add_toc, preset=preset,
-                          header_text=header_text, stats=rm_stats)
+                          header_text=header_text, stats=rm_stats, profile=profile)
         if stats is not None:
             stats["compliance"] = check_compliance(doc)
     if not do_ai and not do_rm:
@@ -145,15 +186,17 @@ def process_document(src_path: str, do_ai: bool, do_rm: bool,
             log.debug("ignorat", exc_info=True)
 
     _step("save")
-    return save_document(doc, src_path)
+    return save_document(doc, src_path, output)
 
 
 def process_document_with_stats(src_path: str, do_ai: bool, do_rm: bool,
                                 strict=False, add_toc=True, preset=None,
-                                header_text=None, deep_ai: bool = True, progress=None):
+                                header_text=None, deep_ai: bool = True, progress=None,
+                                profile=None, output=None):
     """Ca process_document, dar returnează și statistica modificărilor."""
     stats = {}
     out = process_document(src_path, do_ai, do_rm, strict=strict, add_toc=add_toc,
                            preset=preset, header_text=header_text,
-                           deep_ai=deep_ai, stats=stats, progress=progress)
+                           deep_ai=deep_ai, stats=stats, progress=progress,
+                           profile=profile, output=output)
     return out, stats
