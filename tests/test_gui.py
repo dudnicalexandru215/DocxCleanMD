@@ -109,3 +109,9 @@ def test_scan_dialog_builds(app):
                                         "verdict_ro": "posibilă", "effective_points": 30}}
     app.open_scan_dialog(report, "raport de test")
     app.root.update()
+
+
+def test_mistake_finder_button_follows_file_selection(app):
+    assert str(app.check_btn.cget("state")) == "disabled"
+    app._set_file(os.path.join(os.path.dirname(__file__), "01_intrari", "01_referat_ai.docx"))
+    assert str(app.check_btn.cget("state")) == "normal"

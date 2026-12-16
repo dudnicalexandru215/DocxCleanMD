@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
+import webbrowser
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
@@ -30,10 +31,17 @@ from .config import (
     save_config,
     setup_logging,
 )
+from .mistake_finder import check_file
 from .pdf_export import export_pdf, word_available
-from .pipeline import PROGRESS_STEPS, OperationCancelled, process_document_with_stats
+from .pipeline import (
+    PROGRESS_STEPS,
+    OperationCancelled,
+    expand_docx_paths,
+    process_document_with_stats,
+)
 from .summary import summarize_changes
 from .title_page import apply_title_page, title_page_lines
+from .updates import newer_release
 
 
 def _patch_plain_tk_windows_dpi():
@@ -141,6 +149,9 @@ class DocxCleanApp:
         self._result_q = queue.Queue()  # firul de lucru -> firul principal (fără apeluri Tk din fir)
         self._scan_q = queue.Queue()
         self._title_q = queue.Queue()
+        self._check_q = queue.Queue()
+        self._update_q = queue.Queue()
+        self._check_working = False
 
         ctk.set_appearance_mode(self.cfg.get("appearance", "system"))
 
@@ -200,6 +211,8 @@ class DocxCleanApp:
                      text_color=C["text"]).pack(side="left")
         ctk.CTkLabel(head, text=f"v{__version__}", font=self.f_small,
                      text_color=C["muted"]).pack(side="left", padx=(8, 0), pady=(6, 0))
+        # apare doar când pe GitHub e o versiune nouă (_poll_update)
+        self.update_btn = self._button(head, "", lambda: None, kind="link")
 
     def _build_drop_zone(self, parent):
         self.drop_frame = ctk.CTkFrame(
@@ -212,7 +225,7 @@ class DocxCleanApp:
         self.drop_title = ctk.CTkLabel(inner, text="Trage aici documentele .docx",
                                        font=self.f_h2, text_color=C["text"])
         self.drop_title.pack()
-        self.drop_sub = ctk.CTkLabel(inner, text="sau apasă pentru a le alege (Ctrl+O)",
+        self.drop_sub = ctk.CTkLabel(inner, text="sau un folder întreg; clic pentru a alege (Ctrl+O)",
                                      font=self.f_small, text_color=C["muted"])
         self.drop_sub.pack(pady=(2, 0))
 
@@ -225,6 +238,8 @@ class DocxCleanApp:
             fg_color=C["surface_alt"], border_color=C["accent"]))
         self.drop_frame.bind("<Leave>", lambda e: self.drop_frame.configure(
             fg_color=C["surface"], border_color=C["border_ctrl"]))
+        self._button(parent, "Alege un folder", self.browse_folder, kind="link").pack(
+            anchor="e", padx=PAD, pady=(0, 4))
 
     def _build_file_list(self, parent):
         self.files_frame = ctk.CTkFrame(parent, fg_color="transparent")
@@ -306,6 +321,10 @@ class DocxCleanApp:
             self.sw_pdf.select()
         if not self._has_word:
             self.sw_pdf.configure(state="disabled")
+        self.sw_updates = switch("Verifică la pornire dacă e o versiune nouă",
+                                 self._on_updates_switch)
+        if self.cfg.get("check_updates", True):
+            self.sw_updates.select()
 
         # Antet pagină: gol = se păstrează antetul existent (doar formatat)
         ctk.CTkLabel(adv, text="Text în antetul paginii", font=self.f_small,
@@ -349,6 +368,9 @@ class DocxCleanApp:
         self.scan_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
         self.title_btn = self._button(secondary, "Foaia de titlu", self.open_title_dialog)
         self.title_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0))
+        self.check_btn = self._button(secondary, "Găsește greșelile (Mistake-Finder)",
+                                      self.start_check)
+        self.check_btn.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(8, 0))
 
     def _build_progress(self, parent):
         self.progress_frame = ctk.CTkFrame(parent, fg_color="transparent")
@@ -398,9 +420,10 @@ class DocxCleanApp:
         self.issues_label.configure(wraplength=width)
 
     def _refresh_buttons(self):
-        busy = self._working or self._scan_working
+        busy = self._working or self._scan_working or self._check_working
         has_file = bool(self.files)
         self.clean_btn.configure(state="normal" if has_file and not busy else "disabled")
+        self.check_btn.configure(state="normal" if has_file and not busy else "disabled")
         single = "normal" if self.file_path and not busy else "disabled"
         self.scan_btn.configure(state=single)
         self.title_btn.configure(state=single)
@@ -473,11 +496,11 @@ class DocxCleanApp:
             paths = self.root.tk.splitlist(event.data)
         except Exception:
             paths = [event.data.strip("{}")]
-        docx = [p.strip("{}").strip() for p in paths]
-        accepted = [p for p in docx if p.lower().endswith(".docx")]
-        skipped = len(docx) - len(accepted)
+        accepted, skipped = expand_docx_paths([p.strip("{}").strip() for p in paths])
         if accepted:
             self._set_files(accepted)
+        elif not skipped:
+            self.set_status("În folder nu sunt documente .docx.", kind="warning")
         if skipped:
             self.set_status(f"{skipped} fișiere ignorate: se acceptă doar documente .docx.",
                             kind="warning")
@@ -489,6 +512,18 @@ class DocxCleanApp:
             title="Alege documente Word", filetypes=[("Document Word", "*.docx")])
         if paths:
             self._set_files(list(paths))
+
+    def browse_folder(self):
+        if self._working:
+            return
+        folder = filedialog.askdirectory(title="Alege folderul cu documente Word")
+        if not folder:
+            return
+        found, _skipped = expand_docx_paths([folder])
+        if found:
+            self._set_files(found)
+        else:
+            self.set_status("În folder nu sunt documente .docx.", kind="warning")
 
     def _set_file(self, path: str):
         """Un singur document (folosit și de testele automate)."""
@@ -979,6 +1014,82 @@ class DocxCleanApp:
         self._refresh_buttons()
 
     # ------------------------------------------------------------ rezultat
+    # ---------------------------------------------------------- Mistake-Finder
+    def start_check(self):
+        if self._check_working or self._working or self._scan_working or not self.files:
+            return
+        self._check_working = True
+        self.check_btn.configure(text="Se verifică...")
+        self._refresh_buttons()
+        self.set_status("Caut greșelile și urmele AI...")
+        threading.Thread(target=self._check_worker, args=(list(self.files),),
+                         daemon=True).start()
+        self.root.after(100, self._poll_check)
+
+    def _check_worker(self, paths):
+        results = []
+        for path in paths:
+            try:
+                report = check_file(path)
+                results.append((path, True, report))
+            except Exception as e:
+                log.exception("Mistake-Finder a eșuat: %s", path)
+                results.append((path, False, friendly_error(e)))
+        self._check_q.put(results)
+
+    def _poll_check(self):
+        try:
+            results = self._check_q.get_nowait()
+        except queue.Empty:
+            self.root.after(100, self._poll_check)
+            return
+        self._check_working = False
+        self.check_btn.configure(text="Găsește greșelile (Mistake-Finder)")
+        self._refresh_buttons()
+        done = [r for _p, ok, r in results if ok]
+        errors = [f"{os.path.basename(p)}: {r}" for p, ok, r in results if not ok]
+        if not done:
+            self.set_status(errors[0] if errors else "Nimic de verificat.", kind="error")
+            return
+        lines = [f"{os.path.basename(r['docx_path'])}: {r['total']} locuri marcate"
+                 for r in done] + errors
+        self.last_output = done[-1]["docx_path"]
+        self._refresh_buttons()
+        if len(done) == 1:
+            os.startfile(done[0]["html_path"])   # raportul se deschide în browser
+            text = (f"Am marcat {done[0]['total']} locuri. Raportul s-a deschis în browser; "
+                    "copia cu comentarii e lângă document (_Verificare.docx).")
+        else:
+            text = (f"Am verificat {len(done)} documente. Lângă fiecare sunt "
+                    "<nume>_Verificare.html și _Verificare.docx.")
+        self.set_status(text, kind="warning" if errors else "success", changes=lines)
+
+    # ------------------------------------------------------------ actualizări
+    def start_update_check(self):
+        """Pornită din main(), nu din constructor: testele creează fereastra fără rețea."""
+        if not self.cfg.get("check_updates", True):
+            return
+        threading.Thread(target=lambda: self._update_q.put(newer_release()),
+                         daemon=True).start()
+        self.root.after(500, self._poll_update)
+
+    def _poll_update(self):
+        try:
+            found = self._update_q.get_nowait()
+        except queue.Empty:
+            self.root.after(500, self._poll_update)
+            return
+        if not found:
+            return
+        version, url = found
+        self.update_btn.configure(text=f"Versiune nouă: {version}",
+                                  command=lambda: webbrowser.open(url))
+        self.update_btn.pack(side="right")
+
+    def _on_updates_switch(self):
+        self.cfg["check_updates"] = bool(self.sw_updates.get())
+        save_config(self.cfg)
+
     def open_document(self):
         path = self.last_output
         if path and os.path.isfile(path):
@@ -1012,8 +1123,9 @@ def main(argv=None):
         except tk.TclError:
             log.warning("Iconul nu s-a încărcat: %s", icon, exc_info=True)
     app = DocxCleanApp(root)
-    paths = [p for p in (sys.argv[1:] if argv is None else argv)
-             if p.lower().endswith(".docx") and os.path.isfile(p)]
+    app.start_update_check()
+    paths, _skipped = expand_docx_paths(
+        [p for p in (sys.argv[1:] if argv is None else argv) if os.path.exists(p)])
     if paths:
         app._set_files(paths)
     root.mainloop()

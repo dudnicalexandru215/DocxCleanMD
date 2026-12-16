@@ -47,6 +47,50 @@ def save_document(doc, src_path: str) -> str:
         f"Nu pot salva {out_path}: fișierul este deschis în Word sau este protejat la scriere.")
 
 
+# rezultatele programului și fișierele temporare Word nu se reiau la o procesare de folder
+_OWN_OUTPUT_RE = re.compile(r"_(?:Curat|Verificare)(?:_\d+)?\.docx$", re.IGNORECASE)
+
+
+def expand_docx_paths(paths) -> tuple:
+    """Fișiere și foldere -> (documente .docx, câte elemente au fost sărite).
+    Dintr-un folder se iau toate .docx, și din subfoldere, fără „~$…” (fișierul
+    temporar al unui document deschis în Word) și fără rezultatele noastre."""
+    found, skipped = [], 0
+    for path in paths:
+        if os.path.isdir(path):
+            for folder, _dirs, names in os.walk(path):
+                for name in sorted(names):
+                    if (name.lower().endswith(".docx") and not name.startswith("~$")
+                            and not _OWN_OUTPUT_RE.search(name)):
+                        found.append(os.path.join(folder, name))
+        elif path.lower().endswith(".docx"):
+            found.append(path)
+        else:
+            skipped += 1
+    return list(dict.fromkeys(found)), skipped
+
+
+def open_docx(src_path: str):
+    """Deschide un .docx sau aruncă ValueError cu un mesaj pentru om."""
+    if not os.path.isfile(src_path):
+        raise ValueError(f"Fișierul nu există: {src_path}")
+
+    _, ext = os.path.splitext(src_path)
+    ext_l = ext.lower()
+    if ext_l == ".doc":
+        raise ValueError(
+            "Formatul vechi .doc nu este suportat. Deschide documentul în Word "
+            "și salvează-l ca .docx, apoi repetați curățarea.")
+    if ext_l != ".docx":
+        raise ValueError("Doar fișierele .docx sunt suportate.")
+
+    try:
+        return Document(src_path)
+    except Exception as e:
+        raise ValueError(
+            f"Nu pot deschide documentul (posibil protejat cu parolă sau corupt): {e}") from e
+
+
 class OperationCancelled(Exception):
     """Utilizatorul a apăsat „Anulează” între doi pași ai procesării."""
 
@@ -71,23 +115,7 @@ def process_document(src_path: str, do_ai: bool, do_rm: bool,
             progress(key)
 
     _step("open")
-    if not os.path.isfile(src_path):
-        raise ValueError(f"Fișierul nu există: {src_path}")
-
-    _, ext = os.path.splitext(src_path)
-    ext_l = ext.lower()
-    if ext_l == ".doc":
-        raise ValueError(
-            "Formatul vechi .doc nu este suportat. Deschide documentul în Word "
-            "și salvează-l ca .docx, apoi repetați curățarea.")
-    if ext_l != ".docx":
-        raise ValueError("Doar fișierele .docx sunt suportate.")
-
-    try:
-        doc = Document(src_path)
-    except Exception as e:
-        raise ValueError(
-            f"Nu pot deschide documentul (posibil protejat cu parolă sau corupt): {e}") from e
+    doc = open_docx(src_path)
 
     # Pentru raportul GUI/CLI: numărăm caracterele problematice înainte/după
     # (doar când ni se cere statistica — apelurile vechi rămân rapide ca înainte)

@@ -18,6 +18,8 @@ log = logging.getLogger("docxclean")
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 __version__ = "1.2.0"
+# de aici se verifică versiunile noi (GitHub Releases)
+GITHUB_REPO = "dudnicalexandru215/DocxCleanMD"
 # ---------------------------------------------------------------------------
 # Constante de curățare / standardizare
 # ---------------------------------------------------------------------------

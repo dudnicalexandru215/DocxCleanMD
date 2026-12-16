@@ -1,0 +1,99 @@
+"""Mistake-Finder, procesarea unui folder și verificarea versiunii noi."""
+import os
+import shutil
+import urllib.error
+
+from docx import Document
+from docx.shared import Pt
+
+from docxclean.mistake_finder import annotate_docx, check_file, find_mistakes, render_html
+from docxclean.pipeline import expand_docx_paths
+from docxclean.updates import newer_release, version_tuple
+
+INPUTS = os.path.join(os.path.dirname(__file__), "01_intrari")
+
+
+def _marks(report):
+    return [(p["text"][m["start"]:m["end"]], m["kind"], m["message"])
+            for p in report["paragraphs"] for m in p["marks"]]
+
+
+def _doc(*texts):
+    doc = Document()
+    for t in texts:
+        doc.add_paragraph(t)
+    return doc
+
+
+def test_finds_ai_traces_typos_and_copy_signs_in_ai_sample():
+    report = find_mistakes(Document(os.path.join(INPUTS, "01_referat_ai.docx")))
+    kinds = {kind for _t, kind, _m in _marks(report)}
+    assert {"ai", "typo", "copy"} <= kinds
+    assert any(t == "​" for t, kind, _m in _marks(report) if kind == "ai")
+    assert any("sedilă" in m for _t, _k, m in _marks(report))
+    assert report["total"] == len(_marks(report))
+
+
+def test_missing_diacritics_only_for_unambiguous_words():
+    marks = _marks(find_mistakes(_doc("Si eu am venit, dar nu sa intamplat nimic si gata.")))
+    found = {(t, m) for t, _k, m in marks}
+    assert ("Si", "fără diacritice: „Și”") in found
+    assert ("si", "fără diacritice: „și”") in found
+    assert not any(t == "sa" for t, _m in found)     # „sa” poate fi corect
+
+
+def test_code_paragraphs_are_not_checked_for_spacing():
+    doc = Document()
+    doc.add_paragraph("Text obișnuit al lucrării, scris normal.")
+    run = doc.add_paragraph().add_run('x  =  "abc"  # cod cu spații')
+    run.font.name = "Consolas"
+    run.font.size = Pt(10)
+    assert _marks(find_mistakes(doc)) == []
+
+
+def test_annotated_copy_keeps_text_and_has_one_comment_per_mark(tmp_path):
+    src = tmp_path / "a.docx"
+    shutil.copy(os.path.join(INPUTS, "01_referat_ai.docx"), src)
+    before = [p.text for p in Document(str(src)).paragraphs]
+    report = check_file(str(src))
+    out = Document(report["docx_path"])
+    assert [p.text for p in out.paragraphs] == before
+    assert len(list(out.comments)) == report["total"]
+    assert os.path.isfile(report["html_path"])
+    assert Document(str(src)).paragraphs[0].text == before[0]   # originalul neatins
+
+
+def test_html_marks_every_finding_and_escapes_text():
+    doc = _doc("Titlu cu <b>tag</b> si  spații duble.")
+    report = find_mistakes(doc)
+    page = render_html(report, "<test>.docx")
+    assert "<b>tag</b>" not in page and "&lt;b&gt;tag&lt;/b&gt;" in page
+    assert "&lt;test&gt;.docx" in page
+    for n in range(1, report["total"] + 1):
+        assert f">{n}</sup>" in page
+    assert annotate_docx(doc, report) == report["total"]
+
+
+def test_folder_expansion_skips_temp_files_and_own_outputs(tmp_path):
+    for name in ("a.docx", "~$a.docx", "a_Curat.docx", "a_Verificare_2.docx", "note.txt"):
+        (tmp_path / name).write_bytes(b"x")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "b.docx").write_bytes(b"x")
+    found, skipped = expand_docx_paths([str(tmp_path), str(tmp_path / "note.txt")])
+    assert [os.path.relpath(p, tmp_path) for p in found] == ["a.docx", os.path.join("sub", "b.docx")]
+    assert skipped == 1
+
+
+def test_update_check_compares_versions_as_numbers():
+    assert version_tuple("v1.10.0") > version_tuple("1.9.3")
+    release = {"tag_name": "v1.10.0", "html_url": "https://github.com/o/r/releases/tag/v1.10.0"}
+    assert newer_release("1.9.3", fetch=lambda url: release) == ("1.10.0", release["html_url"])
+    assert newer_release("1.10.0", fetch=lambda url: release) is None
+
+
+def test_update_check_is_quiet_without_internet_or_with_odd_answer():
+    def offline(url):
+        raise urllib.error.URLError("no network")
+    assert newer_release("1.0.0", fetch=offline) is None
+    fake = {"tag_name": "v9.0.0", "html_url": "https://example.com/download.exe"}
+    assert newer_release("1.0.0", fetch=lambda url: fake) is None

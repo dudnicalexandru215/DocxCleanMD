@@ -1,0 +1,548 @@
+"""Mistake-Finder: arată unde sunt greșelile și urmele AI, fără să schimbe textul.
+
+Gândit pentru profesor sau pentru verificarea înainte de predare. Rezultatul are
+două forme:
+  - un raport HTML care arată ca pagina documentului, cu locurile marcate pe culori
+    și o listă numerotată a problemelor;
+  - o copie .docx cu aceleași locuri evidențiate și comentarii Word pe margine.
+
+Nu e un antiplagiat: nu compară textul cu internetul sau cu alte lucrări. Arată
+doar semnele lăsate de copiere în document (font, culoare sau fundal diferit de
+restul textului, linkuri cu urme de chat).
+"""
+
+import copy
+import html
+import os
+import re
+from collections import Counter
+
+from docx.enum.text import WD_COLOR_INDEX
+from docx.oxml.ns import qn
+from docx.text.paragraph import Paragraph
+from docx.text.run import Run
+
+from .ai_traces import (
+    _AI_CAT_LABELS_RO,
+    AI_PHRASE_PATTERNS,
+    CHAT_RESIDUE_PATTERNS,
+    _ai_char_category,
+    scan_ai_traces_doc,
+)
+from .compliance import check_compliance
+from .config import CAPTION_FIG_RE, CAPTION_TAB_RE, __version__
+from .rm_standard import _para_is_code, heading_level
+from .text_clean import _AI_TOKENS_RE, AI_CITATION_RES, RE_MD_HASHES
+
+# tip -> (denumire, culoarea în HTML, culoarea de evidențiere în Word)
+KINDS = {
+    "ai": ("Urmă AI", "#d92d20", WD_COLOR_INDEX.PINK),
+    "ai_style": ("Stil tipic AI", "#dc6803", WD_COLOR_INDEX.YELLOW),
+    "copy": ("Semn de copiere", "#7a5af8", WD_COLOR_INDEX.TURQUOISE),
+    "typo": ("Greșeală de scriere", "#1570ef", WD_COLOR_INDEX.BRIGHT_GREEN),
+}
+COMMENT_AUTHOR = "DocxClean MD"
+NOT_PLAGIARISM_NOTE = ("Verificarea nu compară textul cu internetul sau cu alte lucrări. "
+                       "„Semn de copiere” înseamnă doar că o bucată de text arată altfel "
+                       "decât restul (font, culoare, fundal), cum rămâne după copy-paste.")
+
+# cuvinte fără diacritice care nu există altfel în română: se pot semnala fără risc
+_NO_DIACRITICS = {
+    "si": "și", "insa": "însă", "intre": "între", "dupa": "după", "pana": "până",
+    "cand": "când", "catre": "către", "fara": "fără", "inca": "încă", "totusi": "totuși",
+    "desi": "deși", "intrucat": "întrucât", "astazi": "astăzi", "niciodata": "niciodată",
+    "intotdeauna": "întotdeauna",
+}
+_NO_DIACRITICS_RE = re.compile(r"\b(" + "|".join(_NO_DIACRITICS) + r")\b", re.IGNORECASE)
+
+_TYPO_RULES = [
+    (re.compile(r"[şţŞŢ]"), "literă cu sedilă (ş ţ); corect: ș ț cu virgulă"),
+    (re.compile(r"(?<=\S) {2,}(?=\S)"), "spații duble"),
+    (re.compile(r"(?<=\w) +[,.;:!?](?![.\d])"), "spațiu înainte de semnul de punctuație"),
+    (re.compile(r"(?<=[a-zăâîșț])[,;](?=[A-Za-zĂÂÎȘȚăâîșț])"), "lipsește spațiul după virgulă"),
+    (re.compile(r"\b(\w{2,})\s+\1\b", re.IGNORECASE), "cuvânt repetat"),
+    (re.compile(r'"[^"\n]{1,200}"'), "ghilimele drepte; în română se scrie „…”"),
+]
+_EM_DASH_RE = re.compile("\u2014")
+# marcaje Markdown copiate din chat: „## Titlu”, „**bold**”
+_MARKDOWN_RES = [
+    RE_MD_HASHES,
+    re.compile(r"\*\*[^*\n]+\*\*"),                 # **bold**
+    re.compile(r"(?<![*\w])\*[^*\s][^*\n]*\*(?![*\w])"),  # *italic*
+    re.compile(r"^\s*\*(?= )"),                       # „* punct de listă”
+    re.compile(r"^\s*-{3,}\s*$"),                     # linia „---”
+]
+_AI_URL_RE = re.compile(_AI_TOKENS_RE, re.IGNORECASE)
+_MIN_COPY_CHARS = 15        # bucăți mai scurte cu alt font sunt de obicei termeni sau cod
+_VISIBLE_NBSP = " "    # NBSP e folosit și corect (înainte de unități), nu se semnalează
+
+
+# ---------------------------------------------------------------------------
+# textul paragrafelor, cu poziția fiecărui run
+# ---------------------------------------------------------------------------
+
+def _run_text(r_el) -> str:
+    parts = []
+    for el in r_el:
+        if el.tag == qn("w:t"):
+            parts.append(el.text or "")
+        elif el.tag == qn("w:tab"):
+            parts.append("\t")
+        elif el.tag in (qn("w:br"), qn("w:cr")):
+            parts.append("\n")
+    return "".join(parts)
+
+
+def _runs_with_offsets(p_el):
+    """[(run, început, sfârșit)] pentru run-urile vizibile (fără textul șters în revizii)."""
+    out, pos = [], 0
+    for r in p_el.iter(qn("w:r")):
+        if any(a.tag == qn("w:del") for a in r.iterancestors()):
+            continue
+        text = _run_text(r)
+        out.append((r, pos, pos + len(text)))
+        pos += len(text)
+    return out
+
+
+def _body_paragraphs(doc):
+    """Paragrafele corpului în ordinea din document, inclusiv cele din tabele."""
+    for el in doc.element.body.iter(qn("w:p")):
+        in_table = any(a.tag == qn("w:tbl") for a in el.iterancestors())
+        yield Paragraph(el, doc._body), in_table
+
+
+# ---------------------------------------------------------------------------
+# căutarea problemelor
+# ---------------------------------------------------------------------------
+
+def _text_marks(text: str, is_code: bool = False) -> list:
+    marks = []
+
+    def add(m, kind, message):
+        marks.append({"start": m.start(), "end": m.end(), "kind": kind, "message": message})
+
+    for idx, ch in enumerate(text):
+        if ch == _VISIBLE_NBSP:
+            continue
+        cat = _ai_char_category(ch)
+        if cat:
+            label = _AI_CAT_LABELS_RO.get(cat, cat)
+            marks.append({"start": idx, "end": idx + 1, "kind": "ai",
+                          "message": f"caracter invizibil U+{ord(ch):04X}: {label}"})
+    for _name, rx in AI_CITATION_RES:
+        for m in rx.finditer(text):
+            add(m, "ai", "marcaj de citare lăsat de ChatGPT")
+    if is_code:   # în cod, spațiile, ghilimelele și caracterele sunt intenționate
+        return marks
+    for rx in _MARKDOWN_RES:
+        for m in rx.finditer(text):
+            add(m, "ai", "marcaj Markdown rămas din chat (## sau **)")
+    for label, rx in CHAT_RESIDUE_PATTERNS:
+        for m in rx.finditer(text):
+            add(m, "ai", f"rest din conversația cu AI: {label}")
+    for label, rx in AI_PHRASE_PATTERNS:
+        for m in rx.finditer(text):
+            add(m, "ai_style", f"formulă tipică textului generat: {label}")
+    for m in _EM_DASH_RE.finditer(text):
+        add(m, "ai_style", "linie lungă (—), frecventă în textul generat; în română se folosește „–”")
+    for rx, message in _TYPO_RULES:
+        for m in rx.finditer(text):
+            add(m, "typo", message)
+    for m in _NO_DIACRITICS_RE.finditer(text):
+        word = m.group(1)
+        right = _NO_DIACRITICS[word.lower()]
+        if word[0].isupper():
+            right = right[0].upper() + right[1:]
+        add(m, "typo", f"fără diacritice: „{right}”")
+    return marks
+
+
+def _dominant(values: Counter):
+    return values.most_common(1)[0][0] if values else None
+
+
+def _run_look(r_el) -> dict:
+    rPr = r_el.find(qn("w:rPr"))
+    look = {"font": "", "color": "", "shade": ""}
+    if rPr is None:
+        return look
+    fonts = rPr.find(qn("w:rFonts"))
+    if fonts is not None:
+        look["font"] = fonts.get(qn("w:ascii")) or fonts.get(qn("w:hAnsi")) or ""
+    color = rPr.find(qn("w:color"))
+    if color is not None:
+        value = (color.get(qn("w:val")) or "").upper()
+        look["color"] = "" if value in ("", "AUTO", "000000") else value
+    shd = rPr.find(qn("w:shd"))
+    fill = (shd.get(qn("w:fill")) or "").upper() if shd is not None else ""
+    highlight = rPr.find(qn("w:highlight"))
+    if fill not in ("", "AUTO", "FFFFFF"):
+        look["shade"] = fill
+    elif highlight is not None and highlight.get(qn("w:val")) not in (None, "none"):
+        look["shade"] = highlight.get(qn("w:val"))
+    return look
+
+
+def _copy_marks(paragraphs) -> dict:
+    """Run-uri care arată altfel decât restul textului: {indice paragraf: [semne]}."""
+    def ordinary(item):
+        # titlurile, codul, tabelele și legendele au de obicei alt aspect intenționat
+        return not (item["level"] or item["code"] or item["table"]
+                    or CAPTION_FIG_RE.match(item["text"]) or CAPTION_TAB_RE.match(item["text"]))
+
+    fonts, colors = Counter(), Counter()
+    for item in paragraphs:
+        if not ordinary(item):
+            continue
+        for r, start, end in item["runs"]:
+            look = _run_look(r)
+            fonts[look["font"]] += end - start
+            colors[look["color"]] += end - start
+    main_font, main_color = _dominant(fonts), _dominant(colors)
+
+    found = {}
+    for item in paragraphs:
+        if not ordinary(item):
+            continue
+        for r, start, end in item["runs"]:
+            if end - start < _MIN_COPY_CHARS or not item["text"][start:end].strip():
+                continue
+            look = _run_look(r)
+            reasons = []
+            if look["shade"]:
+                reasons.append("fundal colorat sub text")
+            if look["font"] and main_font is not None and look["font"] != main_font:
+                reasons.append(f"alt font ({look['font']}) decât restul textului")
+            if look["color"] and look["color"] != main_color:
+                reasons.append(f"altă culoare a textului (#{look['color']})")
+            if reasons:
+                found.setdefault(item["index"], []).append({
+                    "start": start, "end": end, "kind": "copy",
+                    "message": "posibil text lipit: " + ", ".join(reasons)})
+    return found
+
+
+def _link_marks(doc, p_el, runs) -> list:
+    marks = []
+    for link in p_el.iter(qn("w:hyperlink")):
+        rid = link.get(qn("r:id"))
+        rel = doc.part.rels.get(rid) if rid else None
+        url = rel.target_ref if rel is not None and rel.is_external else ""
+        if not _AI_URL_RE.search(url):
+            continue
+        inside = [(s, e) for r, s, e in runs if link in r.iterancestors()]
+        if inside:
+            marks.append({"start": inside[0][0], "end": inside[-1][1], "kind": "ai",
+                          "message": "link copiat dintr-un chat AI (are urmă de tip utm_source)"})
+    return marks
+
+
+def _merge(marks: list) -> list:
+    """Semnele identice și lipite (de ex. trei caractere invizibile la rând) devin unul."""
+    marks.sort(key=lambda m: (m["start"], m["end"]))
+    merged = []
+    for m in marks:
+        last = merged[-1] if merged else None
+        if last and last["kind"] == m["kind"] and last["message"] == m["message"] \
+                and m["start"] <= last["end"]:
+            last["end"] = max(last["end"], m["end"])
+        else:
+            merged.append(dict(m))
+    return merged
+
+
+def _layout(doc) -> list:
+    """Blocurile corpului pentru desen: ("p", i) sau ("table", [[[i, ...], ...], ...]).
+    Numerele i sunt pozițiile paragrafelor în ordinea lui _body_paragraphs."""
+    keep = list(doc.element.body.iter(qn("w:p")))   # id() rămâne valid cât trăiesc proxy-urile
+    order = {id(el): i for i, el in enumerate(keep)}
+    blocks = []
+    for el in doc.element.body:
+        if el.tag == qn("w:p"):
+            blocks.append(("p", order[id(el)]))
+        elif el.tag == qn("w:tbl"):
+            rows = [[[order[id(p)] for p in tc.iter(qn("w:p"))] for tc in tr.findall(qn("w:tc"))]
+                    for tr in el.findall(qn("w:tr"))]
+            blocks.append(("table", rows))
+    del keep
+    return blocks
+
+
+def find_mistakes(doc) -> dict:
+    """Raportul Mistake-Finder pentru un document deschis. Documentul nu se schimbă."""
+    paragraphs = []
+    for index, (para, in_table) in enumerate(_body_paragraphs(doc)):
+        runs = _runs_with_offsets(para._p)
+        text = "".join(_run_text(r) for r, _s, _e in runs)
+        paragraphs.append({"index": index, "para": para, "runs": runs, "text": text,
+                           "level": heading_level(para) if text.strip() else 0,
+                           "table": in_table, "code": _para_is_code(para)})
+    copies = _copy_marks(paragraphs)
+
+    number = 0
+    counts = Counter()
+    out = []
+    for item in paragraphs:
+        marks = _text_marks(item["text"], item["code"]) + copies.get(item["index"], []) \
+            + _link_marks(doc, item["para"]._p, item["runs"])
+        marks = _merge(marks)
+        for m in marks:
+            number += 1
+            m["n"] = number
+            counts[m["kind"]] += 1
+        out.append({"text": item["text"], "level": item["level"], "table": item["table"],
+                    "marks": marks})
+
+    scan = scan_ai_traces_doc(doc)
+    fp = scan.get("generator_fingerprint") or {}
+    return {
+        "paragraphs": out,
+        "layout": _layout(doc),
+        "counts": dict(counts),
+        "total": number,
+        "verdict_code": fp.get("verdict_code", "none"),
+        "verdict_ro": fp.get("verdict_ro", ""),
+        "points": fp.get("effective_points", fp.get("overall_points", 0)),
+        "words": scan.get("words", 0),
+        "notes": [i["message"] for i in check_compliance(doc)],
+    }
+
+
+# ---------------------------------------------------------------------------
+# raportul HTML (arată ca pagina documentului)
+# ---------------------------------------------------------------------------
+
+_VERDICT_TITLES = {
+    "confirmed_programmatic": "Risc ridicat de text generat",
+    "likely_programmatic": "Risc ridicat de text generat",
+    "suspect_programmatic": "Risc mediu de text generat",
+    "weak_fingerprint": "Risc scăzut de text generat",
+    "none": "Nicio amprentă de generator",
+}
+
+_CSS = """
+:root { --ink:#1b1f1c; --muted:#535b55; --line:#c9cec9; --bg:#e9ece8; --paper:#fcfcfb; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 "Segoe UI", system-ui, sans-serif; }
+header, .list { max-width: 820px; margin: 0 auto; padding: 24px 16px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.muted { color: var(--muted); }
+.verdict { font-size: 18px; font-weight: 700; margin: 12px 0 0; }
+.legend { display:flex; flex-wrap:wrap; gap:8px 16px; padding:0; list-style:none; margin:12px 0; }
+.legend li { display:flex; align-items:center; gap:6px; }
+.legend i { width:14px; height:14px; border-radius:3px; display:inline-block; }
+.page { max-width: 820px; margin: 0 auto 24px; background: var(--paper); padding: 72px 64px 72px 96px;
+        border: 1px solid var(--line); font: 12pt/1.5 "Times New Roman", Times, serif; }
+.page p { margin: 0; text-align: justify; text-indent: 1.25cm; min-height: 1.5em; white-space: pre-wrap; }
+.page p.h1 { font-weight: 700; font-size: 14pt; text-indent: 0; margin-top: 12pt; text-align: center; }
+.page p.h2, .page p.h3 { font-weight: 700; text-indent: 0; margin-top: 8pt; }
+.page table { border-collapse: collapse; margin: 6pt auto; }
+.page td { border: 1px solid #555; padding: 2pt 6pt; vertical-align: top; }
+.page td p { text-indent: 0; text-align: left; }
+mark { background: none; color: inherit; border-bottom: 3px solid; padding: 0; }
+.page sup { font: 700 9px "Segoe UI", sans-serif; margin: 0 1px; }
+.inv { font: 700 9px "Segoe UI", sans-serif; padding: 0 2px; border-radius: 2px; color: #fff; }
+.list ol { padding-left: 28px; }
+.list li { margin: 4px 0; }
+.tag { font-size: 12px; font-weight: 600; }
+@media (max-width: 600px) { .page { padding: 24px 16px; } .page p { text-align: left; } }
+@media print { body { background: #fff; } .page { border: 0; padding: 0; } }
+"""
+
+
+def _kind_style(kind: str) -> str:
+    color = KINDS[kind][1]
+    return f"border-color:{color};background:{color}1f"
+
+
+# ordinea în care o culoare acoperă alta când două semne se suprapun
+_PRIORITY = {"ai": 0, "typo": 1, "ai_style": 2, "copy": 3}
+
+
+def _render_text(text: str, marks: list) -> str:
+    """Textul paragrafului cu semnele desenate. Semnele se pot suprapune (o greșeală
+    într-o bucată lipită): textul se taie la fiecare început și sfârșit de semn, iar
+    fiecare bucată ia fundalul „copiere” și sublinierea semnului cel mai important."""
+    cuts = sorted({0, len(text)} | {m["start"] for m in marks} | {m["end"] for m in marks})
+    ends = {}
+    for m in marks:
+        ends.setdefault(m["end"], []).append(m)
+    out = []
+    for a, b in zip(cuts, cuts[1:], strict=False):
+        piece = text[a:b]
+        active = [m for m in marks if m["start"] <= a and m["end"] >= b]
+        if not active:
+            out.append(html.escape(piece))
+        else:
+            top = min(active, key=lambda m: _PRIORITY[m["kind"]])
+            style = f"border-color:{KINDS[top['kind']][1]}"
+            if any(m["kind"] == "copy" for m in active):
+                style += f";background:{KINDS['copy'][1]}26"
+            elif top["kind"] != "copy":
+                style += f";background:{KINDS[top['kind']][1]}1f"
+            if top["message"].startswith("caracter invizibil"):
+                body = "".join(f'<span class="inv" style="background:{KINDS["ai"][1]}">'
+                               f'U+{ord(c):04X}</span>' for c in piece)
+            else:
+                body = html.escape(piece)
+            title = html.escape("; ".join(m["message"] for m in active))
+            out.append(f'<mark style="{style}" title="{title}">{body}</mark>')
+        for m in ends.get(b, []):
+            out.append(f'<sup style="color:{KINDS[m["kind"]][1]}">{m["n"]}</sup>')
+    return "".join(out)
+
+
+def _render_paragraph(p: dict) -> str:
+    cls = f' class="h{min(p["level"], 3)}"' if p["level"] else ""
+    return f"<p{cls}>{_render_text(p['text'], p['marks'])}</p>"
+
+
+def _render_page(report: dict) -> str:
+    paras = report["paragraphs"]
+    out = []
+    for kind, value in report["layout"]:
+        if kind == "p":
+            out.append(_render_paragraph(paras[value]))
+            continue
+        rows = []
+        for row in value:
+            cells = "".join("<td>" + "".join(_render_paragraph(paras[i]) for i in cell) + "</td>"
+                            for cell in row)
+            rows.append(f"<tr>{cells}</tr>")
+        out.append(f"<table>{''.join(rows)}</table>")
+    return "\n".join(out)
+
+
+def render_html(report: dict, title: str) -> str:
+    counts = report["counts"]
+    legend = "".join(
+        f'<li><i style="background:{color}"></i>{label}: {counts.get(kind, 0)}</li>'
+        for kind, (label, color, _w) in KINDS.items())
+    items = []
+    for p in report["paragraphs"]:
+        for m in p["marks"]:
+            label, color, _w = KINDS[m["kind"]]
+            fragment = p["text"][m["start"]:m["end"]].strip() or "(invizibil)"
+            if len(fragment) > 60:
+                fragment = fragment[:59] + "…"
+            items.append(f'<li><span class="tag" style="color:{color}">{label}</span>: '
+                         f'{html.escape(m["message"])} <span class="muted">„{html.escape(fragment)}”'
+                         f'</span></li>')
+    notes = "".join(f"<li>{html.escape(n)}</li>" for n in report["notes"])
+    verdict = _VERDICT_TITLES.get(report["verdict_code"], report["verdict_ro"])
+    return f"""<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificare: {html.escape(title)}</title>
+<style>{_CSS}</style>
+</head>
+<body>
+<header>
+  <h1>Verificare: {html.escape(title)}</h1>
+  <p class="muted">{report["words"]} cuvinte, {report["total"]} locuri marcate. DocxClean MD {__version__}.</p>
+  <p class="verdict">{html.escape(verdict)}</p>
+  <p class="muted">{html.escape(report["verdict_ro"])} (scor {report["points"]})</p>
+  <ul class="legend">{legend}</ul>
+  <p class="muted">{html.escape(NOT_PLAGIARISM_NOTE)}</p>
+</header>
+<main class="page">
+{_render_page(report)}
+</main>
+<section class="list">
+  <h2>Lista problemelor ({report["total"]})</h2>
+  <ol>{"".join(items) or "<li>Nicio problemă găsită în text.</li>"}</ol>
+  <h2>Structura lucrării</h2>
+  <ul>{notes or "<li>Nicio problemă de structură.</li>"}</ul>
+</section>
+</body>
+</html>
+"""
+
+
+# ---------------------------------------------------------------------------
+# copia .docx cu evidențieri și comentarii
+# ---------------------------------------------------------------------------
+
+def _is_simple_run(r_el) -> bool:
+    return all(el.tag in (qn("w:rPr"), qn("w:t")) for el in r_el) \
+        and len(r_el.findall(qn("w:t"))) == 1
+
+
+def _split_run(r_el, offset: int):
+    """Taie un run simplu în două la poziția dată; ambele păstrează formatarea."""
+    t = r_el.find(qn("w:t"))
+    text = t.text or ""
+    right = copy.deepcopy(r_el)
+    t.text = text[:offset]
+    rt = right.find(qn("w:t"))
+    rt.text = text[offset:]
+    for el in (t, rt):
+        el.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+    r_el.addnext(right)
+
+
+def _runs_for_span(p_el, start: int, end: int) -> list:
+    for cut in (start, end):
+        for r, s, e in _runs_with_offsets(p_el):
+            if s < cut < e and _is_simple_run(r):
+                _split_run(r, cut - s)
+                break
+    return [r for r, s, e in _runs_with_offsets(p_el) if s < end and e > start]
+
+
+def annotate_docx(doc, report: dict) -> int:
+    """Evidențiază locurile din raport și pune comentarii Word. Întoarce câte comentarii."""
+    added = 0
+    paras = [para for para, _t in _body_paragraphs(doc)]
+    for para, p in zip(paras, report["paragraphs"], strict=True):
+        for m in p["marks"]:
+            runs = _runs_for_span(para._p, m["start"], m["end"])
+            if not runs:
+                continue
+            label, _color, highlight = KINDS[m["kind"]]
+            run_objs = [Run(r, para) for r in runs]
+            for run in run_objs:
+                run.font.highlight_color = highlight
+            doc.add_comment(run_objs, text=f"{m['n']}. {label}: {m['message']}",
+                            author=COMMENT_AUTHOR, initials="DC")
+            added += 1
+    return added
+
+
+# ---------------------------------------------------------------------------
+# un fișier de pe disc -> raport HTML + copie .docx
+# ---------------------------------------------------------------------------
+
+def _free_path(path: str) -> str:
+    base, ext = os.path.splitext(path)
+    for i in range(1, 100):
+        cand = path if i == 1 else f"{base}_{i}{ext}"
+        if not os.path.exists(cand):
+            return cand
+        try:   # un fișier vechi al nostru se poate rescrie, dacă nu e deschis
+            with open(cand, "ab"):
+                return cand
+        except PermissionError:
+            continue
+    raise PermissionError(f"Nu pot salva {path}: fișierul este deschis în alt program.")
+
+
+def check_file(src_path: str) -> dict:
+    """Verifică un .docx și salvează lângă el <nume>_Verificare.html și .docx."""
+    from .pipeline import open_docx   # pipeline importă tot pachetul; aici doar la nevoie
+
+    doc = open_docx(src_path)
+    report = find_mistakes(doc)
+    base = os.path.splitext(src_path)[0]
+    title = os.path.basename(src_path)
+    html_path = _free_path(base + "_Verificare.html")
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write(render_html(report, title))
+    annotate_docx(doc, report)
+    docx_path = _free_path(base + "_Verificare.docx")
+    doc.save(docx_path)
+    report["html_path"], report["docx_path"] = html_path, docx_path
+    return report
