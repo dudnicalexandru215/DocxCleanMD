@@ -1,5 +1,7 @@
 """Constante, preseturi de margini, câmpurile foii de titlu, setări JSON și jurnal."""
 
+import contextlib
+import contextvars
 import json
 import logging
 import logging.handlers
@@ -30,6 +32,24 @@ H1_SIZE = 14.0
 H2_SIZE = 12.0
 TABLE_SIZE = 11.0  # ghiduri RM (USM/ANACEC): text în tabele TNR 11pt, interlat 1
 INDENT_CM = 1.25
+
+# Fontul documentului procesat acum. Profilul de formatare îl schimbă doar pe
+# durata unei procesări (using_font); ContextVar e separat pe fiecare fir, deci
+# două documente procesate în paralel nu își amestecă fonturile.
+_DOC_FONT = contextvars.ContextVar("doc_font", default=FONT_MAIN)
+
+
+def doc_font() -> str:
+    return _DOC_FONT.get()
+
+
+@contextlib.contextmanager
+def using_font(font: str):
+    token = _DOC_FONT.set(font or FONT_MAIN)
+    try:
+        yield
+    finally:
+        _DOC_FONT.reset(token)
 
 # Culori "AI blue" cele mai comune (orice culoare -> negru, lista e informativă)
 AI_BLUE_COLORS = {"2F5496", "0F4761", "1F4E79", "2E74B5", "4472C4",

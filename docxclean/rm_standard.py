@@ -11,27 +11,24 @@ from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
 from .config import (
-    _PRESET_BY_ID,
+    using_font,
     CAPTION_FIG_RE,
     CAPTION_RE,
     CAPTION_TAB_RE,
     CODE_FONT,
     CODE_FONT_RE,
-    FONT_MAIN,
-    H1_SIZE,
-    H2_SIZE,
+    doc_font,
     HEADING_JUNK_RE,
     HEADING_NUM_RE,
     HEADING_SKIP_RE,
-    INDENT_CM,
     LIST_STYLE_RE,
     NORMAL_SIZE,
-    TABLE_SIZE,
     TITLE_PAGE_STYLE,
     TITLE_PAGE_WORDS,
     XML_SPACE,
     log,
 )
+from .profiles import builtin_profile
 from .xml_utils import (
     _clean_metadata,
     _clean_styles_with_effects,
@@ -465,7 +462,7 @@ def _make_cuprins_heading():
     rPr = OxmlElement("w:rPr")
     rFonts = OxmlElement("w:rFonts")
     for a in ("w:ascii", "w:hAnsi", "w:cs"):
-        rFonts.set(qn(a), FONT_MAIN)
+        rFonts.set(qn(a), doc_font())
     rPr.append(rFonts)
     rPr.append(OxmlElement("w:b"))
     sz = OxmlElement("w:sz"); sz.set(qn("w:val"), "28")  # 14 pt
@@ -698,7 +695,7 @@ def _add_page_numbers(doc) -> int:
         instr = OxmlElement("w:instrText"); instr.set(XML_SPACE, "preserve"); instr.text = " PAGE "
         fld2 = OxmlElement("w:fldChar"); fld2.set(qn("w:fldCharType"), "end")
         run._r.append(fld1); run._r.append(instr); run._r.append(fld2)
-        run.font.name = FONT_MAIN
+        run.font.name = doc_font()
         run.font.size = Pt(NORMAL_SIZE)
         run.font.color.rgb = RGBColor(0, 0, 0)
         _set_lang_in_rpr(_ensure_rpr(run._r))
@@ -1051,7 +1048,7 @@ def _set_doc_language(doc):
                                  size=None, bold=None, black=True)
 
 
-def _format_bibliography(doc) -> int:
+def _format_bibliography(doc, line_spacing=1.5) -> int:
     """După titlul 'Bibliografie': numerotare secvențială [1], [2], … (dacă
     intrările arată a referințe numerice), DOI normalizat la https://doi.org/…,
     fără alineat, indent suspendat 1 cm, justified. Reformatarea completă
@@ -1108,7 +1105,7 @@ def _format_bibliography(doc) -> int:
         pf.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         pf.left_indent = Cm(1.0)
         pf.first_line_indent = Cm(-1.0)  # indent suspendat
-        pf.line_spacing = 1.5
+        pf.line_spacing = line_spacing
         pf.space_before = Pt(0)
         pf.space_after = Pt(0)
         changed += 1
@@ -1116,11 +1113,22 @@ def _format_bibliography(doc) -> int:
 
 
 def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=None,
-                      stats=None):
-    """stats (opțional): dict completat cu numărul de modificări pe pași,
-    afișat în interfață ca listă „Ce s-a schimbat”."""
+                      stats=None, profile=None):
+    """profile: FormatProfile (font, dimensiuni, interlinie, alineat, margini).
+    Fără el se folosește profilul inclus cu id-ul `preset` (compatibil cu
+    apelurile vechi). stats (opțional): dict completat cu numărul de
+    modificări pe pași, afișat în interfață ca listă „Ce s-a schimbat”."""
     if stats is None:
         stats = {}
+    if profile is None:
+        if preset is None:
+            preset = "usm" if strict else "universal"  # compatibilitate cu apelurile vechi
+        profile = builtin_profile(preset)
+    with using_font(profile.font):
+        _apply_rm_standard(doc, add_toc, header_text, stats, profile)
+
+
+def _apply_rm_standard(doc, add_toc, header_text, stats, profile):
     # primul pas: formatarea de mai jos pune ro-RO pe run-uri și ar ascunde
     # limba originală (textul turcesc își păstrează sedila)
     stats["diacritics"] = _fix_ro_diacritics(doc)
@@ -1137,9 +1145,8 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
     # --- Pagină: A4; margini după preset (stânga/dreapta/sus/jos, în mm).
     # Sursa presetului „Colegiul Tehnic Feroviar”: «Model Raport proiect»,
     # IP Colegiul Tehnic Feroviar din Bălți (30/10/20/20 mm).
-    if preset is None:
-        preset = "usm" if strict else "universal"  # compatibilitate cu apelurile vechi
-    _, _, lm_mm, rm_mm, tm_mm, bm_mm = _PRESET_BY_ID.get(preset, _PRESET_BY_ID["universal"])
+    lm_mm, rm_mm, tm_mm, bm_mm = profile.margins
+    spacing = profile.line_spacing
     def _hf_distance(margin_mm):
         # 10 mm, dar obligatoriu < margine − 8 mm (distața originală de
         # 12.49 mm cu margine 20/25.4 mm înghesuia antetul de marginea paginii)
@@ -1166,8 +1173,8 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
     # --- Stil implicit Normal ---
     try:
         normal = doc.styles["Normal"]
-        normal.font.name = FONT_MAIN
-        normal.font.size = Pt(NORMAL_SIZE)
+        normal.font.name = doc_font()
+        normal.font.size = Pt(profile.size)
         normal.font.color.rgb = RGBColor(0, 0, 0)
     except Exception:
         log.debug("ignorat", exc_info=True)
@@ -1175,10 +1182,10 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
     # --- Stiluri Heading: TNR negru (fără ele, titlurile rămân albastre
     # Calibri din tema documentului AI ori de câte ori lipsește formatarea
     # directă pe run; Heading 2/3 lipsă se creează în bucla de paragrafe) ---
-    for _lvl, _sz in ((1, H1_SIZE), (2, H2_SIZE), (3, H2_SIZE)):
+    for _lvl, _sz in ((1, profile.h1_size), (2, profile.h2_size), (3, profile.h2_size)):
         try:
             _hs = doc.styles[f"Heading {_lvl}"]
-            _hs.font.name = FONT_MAIN
+            _hs.font.name = doc_font()
             _hs.font.size = Pt(_sz)
             _hs.font.bold = True
             _hs.font.italic = (_lvl >= 3)
@@ -1224,8 +1231,8 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
                         want = doc.styles.add_style(f"Heading {lvl}",
                                                     WD_STYLE_TYPE.PARAGRAPH)
                         want.base_style = doc.styles["Normal"]
-                        want.font.name = FONT_MAIN
-                        want.font.size = Pt(H1_SIZE if lvl == 1 else H2_SIZE)
+                        want.font.name = doc_font()
+                        want.font.size = Pt(profile.h1_size if lvl == 1 else profile.h2_size)
                         want.font.bold = True
                         want.font.color.rgb = RGBColor(0, 0, 0)
                     if p.style is None or p.style.name != want.name:
@@ -1234,19 +1241,19 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
                     log.debug("ignorat", exc_info=True)
             if lvl == 1:
                 pf.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                size = H1_SIZE
+                size = profile.h1_size
                 raw = text
                 if raw and raw != raw.upper() and not _is_title_page_text(raw):
                     _set_para_text(p, raw.upper())
             else:
                 pf.alignment = WD_ALIGN_PARAGRAPH.LEFT
-                size = H2_SIZE
-            pf.line_spacing = 1.5
+                size = profile.h2_size
+            pf.line_spacing = spacing
             pf.space_before = Pt(12)
             pf.space_after = Pt(6)
             pf.keep_with_next = True
             # ghiduri RM: capitolele (H1) fără alineat; H2/H3 cu alineat 1,25cm
-            pf.first_line_indent = Cm(0) if lvl == 1 else Cm(INDENT_CM)
+            pf.first_line_indent = Cm(0) if lvl == 1 else Cm(profile.indent_cm)
             pf.left_indent = Cm(0)
             if lvl == 1:
                 # fiecare capitol începe pe pagină nouă; elementele structurale
@@ -1288,11 +1295,11 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
             pf.alignment = WD_ALIGN_PARAGRAPH.CENTER
             pf.first_line_indent = Cm(0)
             pf.left_indent = Cm(0)
-            pf.line_spacing = 1.0 if gen_title else 1.5
+            pf.line_spacing = 1.0 if gen_title else spacing
             for r in list(p._p.iter(qn("w:r"))):
                 if _run_has_image(r):
                     continue
-                _output_run_font(r, p, size=H1_SIZE, bold=True, black=True)
+                _output_run_font(r, p, size=profile.h1_size, bold=True, black=True)
         elif text and CAPTION_RE.match(text):
             # Legendă (Figura 1.2 / Tabelul 1.2): centrată, TNR 12, NU bold, alineat 0
             _strip_leading_manual_indent(p)
@@ -1307,7 +1314,7 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
             for r in list(p._p.iter(qn("w:r"))):
                 if _run_has_image(r):
                     continue
-                _output_run_font(r, p, size=NORMAL_SIZE, bold=False, black=True)
+                _output_run_font(r, p, size=profile.size, bold=False, black=True)
         elif text and _para_is_code(p):
             # Cod: Courier New 10pt, stânga, interlat 1.0, fără alineat
             pf.alignment = WD_ALIGN_PARAGRAPH.LEFT
@@ -1324,17 +1331,17 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
             # Text normal: TNR 12, negru, justified, 1.5, 0/0pt, alineat 1.25cm
             _strip_leading_manual_indent(p)
             pf.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            pf.line_spacing = 1.5
+            pf.line_spacing = spacing
             pf.space_before = Pt(0)
             pf.space_after = Pt(0)
             if not _is_list_paragraph(p):
-                pf.first_line_indent = Cm(INDENT_CM)
+                pf.first_line_indent = Cm(profile.indent_cm)
                 pf.left_indent = Cm(0)
             for r in list(p._p.iter(qn("w:r"))):
                 if _run_has_image(r):
                     continue
                 # bold/italic existente rămân păstrate în textul normal
-                _output_run_font(r, p, size=NORMAL_SIZE, bold=None, black=True)
+                _output_run_font(r, p, size=profile.size, bold=None, black=True)
 
     # --- Tabele: TNR 10pt negru, single spacing, alineat 0 ---
     for table in iter_all_tables(doc):
@@ -1350,7 +1357,7 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
             for r in list(p._p.iter(qn("w:r"))):
                 if _run_has_image(r):
                     continue
-                _output_run_font(r, p, size=TABLE_SIZE, bold=None, black=True)
+                _output_run_font(r, p, size=profile.table_size, bold=None, black=True)
 
     # --- Antete/subsoluri: TNR negru păstrând alinierea și dimensiunea
     # existente (ex. 8pt), single spacing, space 0, snapToGrid=false —
@@ -1361,8 +1368,9 @@ def apply_rm_standard(doc, strict=False, add_toc=True, preset=None, header_text=
     stats["toc"] = insert_toc(doc) if add_toc else 0
     _add_page_numbers(doc)
     _set_doc_language(doc)
-    stats["bibliography"] = _format_bibliography(doc)
-    stats["preset"] = preset
+    stats["bibliography"] = _format_bibliography(doc, spacing)
+    stats["preset"] = profile.id
+    stats["profile"] = profile.label()
     # Curățare profundă styles.xml (după TOC — stilurile TOC sunt păstrate
     # explicit în _prune_unused_styles): normalizare + tăiere nefolosite,
     # apoi fontTable ajunge să vadă doar fonturile documentului real.

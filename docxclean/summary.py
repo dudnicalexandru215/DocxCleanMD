@@ -47,6 +47,8 @@ def summarize_changes(stats: dict) -> list:
         lines.append("cuprins automat inserat")
     if rm.get("bibliography"):
         lines.append(_count(rm['bibliography'], "sursă din bibliografie numerotată", "surse din bibliografie numerotate"))
-    if rm.get("preset") in _PRESET_BY_ID:
+    if rm.get("profile"):
+        lines.append(f"formatare: {rm['profile']}")
+    elif rm.get("preset") in _PRESET_BY_ID:
         lines.append(f"margini: {_PRESET_BY_ID[rm['preset']][1]}")
     return lines

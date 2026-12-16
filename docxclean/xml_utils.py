@@ -10,7 +10,7 @@ from docx.text.run import Run
 
 from .config import (
     CAPTION_FIG_RE,
-    FONT_MAIN,
+    doc_font,
     LANG_RO,
     PPR_JUNK_TAGS,
     RPR_JUNK_TAGS,
@@ -276,7 +276,7 @@ def _sweep_session_ids(doc) -> int:
             elif is_settings and local == "mathFont":
                 for k in list(el.attrib):
                     if k.split("}")[-1] == "val":
-                        el.attrib[k] = FONT_MAIN
+                        el.attrib[k] = doc_font()
             elif (is_settings and el.tag == qn("w:compatSetting")
                     and el.get(qn("w:name")) == "compatibilityMode"):
                 el.set(qn("w:val"), "15")
@@ -500,11 +500,11 @@ def _clean_theme_and_fonts(doc, clean_font_table=False):
             changed = False
             for node in el.iter():
                 local = node.tag.split("}")[-1] if isinstance(node.tag, str) else ""
-                if local in ("latin", "ea", "cs") and node.get("typeface") not in (None, FONT_MAIN):
-                    node.set("typeface", FONT_MAIN)
+                if local in ("latin", "ea", "cs") and node.get("typeface") not in (None, doc_font()):
+                    node.set("typeface", doc_font())
                     changed = True
-                elif local == "font" and node.get("typeface") not in (None, FONT_MAIN):
-                    node.set("typeface", FONT_MAIN)
+                elif local == "font" and node.get("typeface") not in (None, doc_font()):
+                    node.set("typeface", doc_font())
                     changed = True
                 elif local in ("accent1", "accent2", "accent3", "accent4",
                                  "accent5", "accent6", "hlink"):
@@ -519,7 +519,7 @@ def _clean_theme_and_fonts(doc, clean_font_table=False):
     if not clean_font_table:
         return
     try:
-        used = {FONT_MAIN}
+        used = {doc_font()}
         roots = [doc.element, doc.styles.element]
         for section in doc.sections:
             for part in (section.header, section.first_page_header,
@@ -545,13 +545,13 @@ def _clean_theme_and_fonts(doc, clean_font_table=False):
                 have_tnr = False
                 for f in list(f_el.findall(qn("w:font"))):
                     nm = f.get(qn("w:name")) or ""
-                    if nm == FONT_MAIN:
+                    if nm == doc_font():
                         have_tnr = True
                     if nm not in used:
                         f_el.remove(f)
                 if not have_tnr:
                     nf = OxmlElement("w:font")
-                    nf.set(qn("w:name"), FONT_MAIN)
+                    nf.set(qn("w:name"), doc_font())
                     fam = OxmlElement("w:family"); fam.set(qn("w:val"), "roman"); nf.append(fam)
                     pitch = OxmlElement("w:pitch"); pitch.set(qn("w:val"), "variable"); nf.append(pitch)
                     f_el.append(nf)
@@ -573,7 +573,7 @@ def _normalize_styles_tree(root_el) -> int:
             removals.append(el)
         elif el.tag == qn("w:rFonts"):
             for a in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
-                el.set(qn(a), FONT_MAIN)
+                el.set(qn(a), doc_font())
             for a in ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme"):
                 el.attrib.pop(qn(a), None)
             changed += 1
@@ -617,7 +617,7 @@ def _normalize_all_styles(doc) -> int:
             rPr = _ensure_rpr(rd)
             rf = _get_or_make_rpr_child(rPr, "w:rFonts")
             for a in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
-                rf.set(qn(a), FONT_MAIN)
+                rf.set(qn(a), doc_font())
             _set_lang_in_rpr(rPr)
     except Exception:
         log.debug("ignorat", exc_info=True)
@@ -791,7 +791,7 @@ def _prune_unused_numbering(doc) -> int:
                             ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme"))
             if had_theme:
                 for a in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
-                    el.set(qn(a), FONT_MAIN)
+                    el.set(qn(a), doc_font())
                 for a in ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme"):
                     el.attrib.pop(qn(a), None)
     return removed
@@ -922,7 +922,7 @@ def _force_black(color_el):
 def _output_run_font(r_elem, parent_para, size=None, bold=None, black=True):
     """Setează fontul/color/dimensiune pe un run (fără a-l suprascrie integral)."""
     run = Run(r_elem, parent_para)
-    run.font.name = FONT_MAIN
+    run.font.name = doc_font()
     if size is not None:
         run.font.size = Pt(size)
     if bold is not None:
@@ -937,10 +937,10 @@ def _output_run_font(r_elem, parent_para, size=None, bold=None, black=True):
     if rFonts is None:
         rFonts = OxmlElement("w:rFonts")
         _insert_rpr_child(rPr, rFonts)
-    rFonts.set(qn("w:ascii"), FONT_MAIN)
-    rFonts.set(qn("w:hAnsi"), FONT_MAIN)
-    rFonts.set(qn("w:cs"), FONT_MAIN)
-    rFonts.set(qn("w:eastAsia"), FONT_MAIN)
+    rFonts.set(qn("w:ascii"), doc_font())
+    rFonts.set(qn("w:hAnsi"), doc_font())
+    rFonts.set(qn("w:cs"), doc_font())
+    rFonts.set(qn("w:eastAsia"), doc_font())
     for attr in ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme"):
         rFonts.attrib.pop(qn(attr), None)
     if size is not None:
