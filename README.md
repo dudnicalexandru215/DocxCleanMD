@@ -21,6 +21,9 @@ după standardul academic din Republica Moldova.
 - **Export PDF** prin Microsoft Word, cu cuprinsul actualizat
 - Lista **„De verificat manual”**: figuri fără legendă, tabele fără titlu,
   surse necitate, titluri care sar un nivel, secțiuni goale
+- **Mistake-Finder**: pagina lucrării cu greșelile și urmele AI marcate pe
+  culori (HTML) și o copie .docx cu comentarii, fără să schimbe originalul
+- Un folder întreg tras în fereastră; verificarea versiunii noi la pornire
 - **Generator foaie de titlu** (butonul „Foaia de titlu”, cu previzualizare)
 - Mai multe documente deodată, progres pe pași cu anulare, lista „ce s-a
   schimbat” după curățare, temă luminoasă/întunecată; detalii în
@@ -166,8 +169,8 @@ publicate se pun în **GitHub Releases**, nu în repo.
 `web/` rulează aceleași module în browser prin Pyodide; fișierul nu pleacă
 de pe telefon și pagina merge offline după prima deschidere.
 `python web/build_site.py` construiește `web/_site` (pentru orice hosting
-static cu HTTPS), `python web/serve.py` o deschide local. Fără export PDF și
-fără generatorul foii de titlu. Aplicația Android (`mobile/`, Capacitor)
+static cu HTTPS), `python web/serve.py` o deschide local. Are Mistake-Finder și
+foaia de titlu, fără export PDF. Aplicația Android (`mobile/`, Capacitor)
 împachetează aceeași pagină; CI-ul construiește APK-ul (artefactul
 `DocxCleanMD-android`). Detalii în [docs/README.ro.md](docs/README.ro.md).
 
@@ -186,6 +189,8 @@ docxclean\pipeline.py           procesarea unui fișier, salvarea *_Curat.docx
 docxclean\gui.py                interfața grafică
 docxclean\compliance.py         lista „De verificat manual”
 docxclean\pdf_export.py         export PDF prin Word (COM din PowerShell)
+docxclean\mistake_finder.py     Mistake-Finder: raport HTML și copie .docx cu comentarii
+docxclean\updates.py            verificarea versiunii noi pe GitHub Releases
 docxclean\web_api.py            intrarea pentru versiunea web (Pyodide)
 docxclean\summary.py            lista „Ce s-a schimbat” (PC și web)
 web\                            pagina pentru telefon, build_site.py, serve.py

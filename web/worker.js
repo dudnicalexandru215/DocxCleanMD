@@ -37,7 +37,7 @@ async function init() {
   pyodide.runPython(`
 import sys
 sys.path.insert(0, "/app")
-from docxclean.web_api import clean, scan  # noqa: F401
+from docxclean import web_api  # noqa: F401
 `);
   send("ready", {});
 }
@@ -47,40 +47,59 @@ const ready = init().catch((err) => {
   throw err;
 });
 
+// funcțiile din docxclean/web_api.py pe care le poate cere pagina
+const API = new Set(["clean", "scan", "check", "title", "title_fields"]);
+
+function runPython(name, args) {
+  const fn = pyodide.globals.get("web_api")[name];
+  try {
+    return JSON.parse(fn(...args));
+  } finally {
+    fn.destroy();
+  }
+}
+
+// un fișier creat de Python -> octeți pentru pagină (și șters din memoria worker-ului)
+function takeFile(path) {
+  const bytes = pyodide.FS.readFile(path);
+  pyodide.FS.unlink(path);
+  return bytes;
+}
+
 self.onmessage = async (event) => {
   const msg = event.data;
   await ready;
-  const inPath = `/tmp/in/${msg.name}`;
-  pyodide.FS.mkdirTree("/tmp/in");
-  pyodide.FS.writeFile(inPath, new Uint8Array(msg.bytes));
+  if (!API.has(msg.type)) return;
+  let inPath = null;
+  if (msg.bytes) {
+    inPath = `/tmp/in/${msg.name}`;
+    pyodide.FS.mkdirTree("/tmp/in");
+    pyodide.FS.writeFile(inPath, new Uint8Array(msg.bytes));
+  }
   try {
+    const args = [];
+    if (inPath) args.push(inPath);
+    if (msg.options !== undefined) args.push(JSON.stringify(msg.options));
     if (msg.type === "clean") {
-      const progress = (step, label) => send("progress", { id: msg.id, step, label });
-      const clean = pyodide.globals.get("clean");
-      const result = JSON.parse(clean(inPath, JSON.stringify(msg.options), progress));
-      clean.destroy();
-      if (result.error) {
-        send("error", { id: msg.id, text: result.error });
-        return;
-      }
-      const bytes = pyodide.FS.readFile(result.out_path);
-      pyodide.FS.unlink(result.out_path);
-      send("cleaned", { id: msg.id, name: result.out_name, bytes, result }, [bytes.buffer]);
-    } else if (msg.type === "scan") {
-      const scan = pyodide.globals.get("scan");
-      const result = JSON.parse(scan(inPath));
-      scan.destroy();
-      if (result.error) {
-        send("error", { id: msg.id, text: result.error });
-        return;
-      }
-      send("scanned", { id: msg.id, result });
+      args.push((step, label) => send("progress", { id: msg.id, step, label }));
     }
+    const result = runPython(msg.type, args);
+    if (result.error) {
+      send("error", { id: msg.id, text: result.error });
+      return;
+    }
+    const transfer = [];
+    let bytes;
+    if (result.out_path) {
+      bytes = takeFile(result.out_path);
+      transfer.push(bytes.buffer);
+    }
+    send("done", { id: msg.id, result, bytes }, transfer);
   } catch (err) {
     // erorile așteptate vin ca result.error; aici ajung doar cele neprevăzute
     console.error(err);
     send("error", { id: msg.id, text: "Nu am putut procesa documentul. Încearcă din nou." });
   } finally {
-    pyodide.FS.unlink(inPath);
+    if (inPath) pyodide.FS.unlink(inPath);
   }
 };

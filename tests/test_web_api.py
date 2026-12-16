@@ -56,3 +56,24 @@ def test_web_modules_do_not_need_tk_or_windows():
     run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                          cwd=os.path.dirname(os.path.dirname(__file__)))
     assert run.returncode == 0, run.stdout + run.stderr
+
+
+def test_check_returns_report_page_and_annotated_copy(tmp_path):
+    from docxclean.web_api import check
+    result = json.loads(check(_copy(tmp_path)))
+    assert result["html"].startswith("<!DOCTYPE html>")
+    assert result["out_name"].endswith("_Verificare.docx")
+    assert os.path.isfile(result["out_path"])
+    assert result["total"] > 0
+
+
+def test_title_requires_mandatory_fields_and_then_adds_page(tmp_path):
+    from docxclean.web_api import title, title_fields
+    path = _copy(tmp_path)
+    fields = json.loads(title_fields())
+    assert any(f["required"] for f in fields)
+    missing = json.loads(title(path, json.dumps({"tema": "X"})))
+    assert "Completează" in missing["error"]
+    values = {f["key"]: f["default"] or "Test" for f in fields}
+    result = json.loads(title(path, json.dumps(values)))
+    assert "error" not in result and os.path.isfile(result["out_path"])

@@ -80,7 +80,8 @@ pagina run-ului din GitHub Actions).
 Folderul `mobile/` împachetează aceeași pagină într-o aplicație Android cu
 [Capacitor](https://capacitorjs.com) 9 (Android 8.0 sau mai nou). Totul
 rulează pe telefon, fără internet. Documentul curățat se salvează prin
-foaia „Trimite” (Fișiere, Drive, Telegram etc.). CI-ul construiește APK-ul
+foaia „Trimite” (Fișiere, Drive, Telegram etc.). Un .docx se poate deschide
+direct din altă aplicație: „Deschide cu” sau „Trimite” → DocxClean MD. CI-ul construiește APK-ul
 la fiecare push (artefactul `DocxCleanMD-android`); se instalează din
 fișier, cu „Permite instalarea din această sursă”. APK-ul e semnat cu cheia
 de test, deci nu e pentru Google Play.
@@ -102,8 +103,8 @@ Folderul `web/` conține o pagină care rulează același cod Python direct în
 browser, prin [Pyodide](https://pyodide.org). Documentul nu se trimite
 nicăieri: se procesează pe telefon. După prima deschidere pagina merge și
 fără internet și se poate adăuga pe ecranul principal („Adaugă pe ecranul
-de pornire”). Față de PC lipsesc exportul PDF (are nevoie de Word) și
-generatorul foii de titlu.
+de pornire”). Are și Mistake-Finder și foaia de titlu; lipsește doar
+exportul PDF (are nevoie de Word).
 
 ```
 python web/build_site.py
@@ -183,6 +184,29 @@ construiește la fiecare push (artefactul `DocxCleanMD-web`).
 - fixturele `tests\01_intrari\*.docx` editate manual — regenerați-le cu
   `tests\genereaza_documente_ai.py`;
 - parole, tokeni, chei API sau date personale în cod.
+
+### Mistake-Finder (pentru profesor sau înainte de predare)
+
+Butonul „Găsește greșelile (Mistake-Finder)” nu schimbă documentul. Lângă el
+apar două fișiere:
+
+- `<nume>_Verificare.html`: pagina lucrării cu locurile marcate pe culori
+  (urme AI, stil tipic AI, semne de copiere, greșeli de scriere), cu numere
+  și lista lor la final; se deschide singură în browser;
+- `<nume>_Verificare.docx`: aceeași lucrare, cu locurile evidențiate și
+  comentarii Word pe margine.
+
+Ce caută: caractere invizibile, marcaje de citare și resturi de chat,
+Markdown rămas (`##`, `**`), formule tipice textului generat, ş/ţ cu
+sedilă, cuvinte fără diacritice („si”, „dupa”), spații duble, ghilimele
+drepte, cuvinte repetate, bucăți de text cu alt font, altă culoare sau
+fundal decât restul (semn de copy-paste). Nu este un antiplagiat: textul
+nu se compară cu internetul sau cu alte lucrări.
+
+Se poate trage în fereastră și un folder întreg: se iau toate .docx din
+el și din subfoldere. La pornire programul verifică pe GitHub Releases
+dacă există o versiune nouă (o cerere, fără date despre utilizator);
+se oprește din „Setări avansate”.
 
 ## Preseturi de margini (A4)
 

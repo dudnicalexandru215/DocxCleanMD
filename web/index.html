@@ -52,7 +52,18 @@
     </details>
 
     <button type="button" id="clean" class="primary" disabled>Curăță documentul</button>
+    <button type="button" id="check" class="secondary" disabled>Găsește greșelile (Mistake-Finder)</button>
     <button type="button" id="scan" class="secondary" disabled>Scanează urme AI</button>
+    <button type="button" id="title-open" class="secondary" disabled>Foaia de titlu</button>
+
+    <section id="title-panel" class="panel" hidden>
+      <h2>Foaia de titlu</h2>
+      <p class="muted small">Câmpurile cu * sunt obligatorii. Se țin minte pentru data viitoare.</p>
+      <form id="title-form">
+        <div id="title-fields"></div>
+        <button type="submit" id="title-make" class="primary" disabled>Adaugă foaia de titlu</button>
+      </form>
+    </section>
 
     <section id="progress" class="progress" hidden>
       <p id="progress-label">Se procesează...</p>

@@ -9,9 +9,11 @@ import json
 import os
 
 from .ai_traces import format_ai_scan_report, scan_ai_traces
-from .config import DEFAULT_PRESET_ID, _PRESET_BY_ID, log
-from .pipeline import PROGRESS_STEPS, process_document_with_stats
+from .config import DEFAULT_PRESET_ID, TITLE_FIELDS, _PRESET_BY_ID, log
+from .mistake_finder import annotate_docx, find_mistakes, render_html
+from .pipeline import PROGRESS_STEPS, open_docx, process_document_with_stats
 from .summary import summarize_changes
+from .title_page import apply_title_page
 
 _STEP_INDEX = {key: i for i, (key, _label) in enumerate(PROGRESS_STEPS)}
 
@@ -69,3 +71,46 @@ def scan(path: str) -> str:
         "chat_residue": (report.get("chat_residue") or {}).get("total", 0),
         "report": text,
     }, ensure_ascii=False)
+
+
+def check(path: str) -> str:
+    """Mistake-Finder: raportul HTML (îl arată pagina) și copia .docx cu comentarii."""
+    try:
+        doc = open_docx(path)
+        report = find_mistakes(doc)
+        page = render_html(report, os.path.basename(path))
+        annotate_docx(doc, report)
+        out = os.path.splitext(path)[0] + "_Verificare.docx"
+        doc.save(out)
+    except Exception as exc:
+        return _error(exc, path)
+    return json.dumps({
+        "out_path": out,
+        "out_name": os.path.basename(out),
+        "html": page,
+        "total": report["total"],
+        "counts": report["counts"],
+        "verdict_code": report["verdict_code"],
+    }, ensure_ascii=False)
+
+
+def title_fields() -> str:
+    """Câmpurile foii de titlu, ca pagina să construiască formularul."""
+    return json.dumps([{"key": k, "label": label, "default": default, "required": req}
+                       for k, label, default, req in TITLE_FIELDS], ensure_ascii=False)
+
+
+def title(path: str, fields_json: str) -> str:
+    fields = json.loads(fields_json or "{}")
+    known = {k for k, *_ in TITLE_FIELDS}
+    fields = {k: str(v).strip() for k, v in fields.items() if k in known}
+    missing = [label for k, label, _d, req in TITLE_FIELDS if req and not fields.get(k)]
+    if missing:
+        return json.dumps({"error": "Completează: " + ", ".join(missing) + "."},
+                          ensure_ascii=False)
+    try:
+        out, action = apply_title_page(path, fields, replace_if_exists=True)
+    except Exception as exc:
+        return _error(exc, path)
+    return json.dumps({"out_path": out, "out_name": os.path.basename(out),
+                       "replaced": action == "replaced"}, ensure_ascii=False)

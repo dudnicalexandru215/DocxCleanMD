@@ -22,12 +22,15 @@ const VERDICTS = {
   none: ["Nicio amprentă de generator", "none"],
 };
 
-function request(type, file, options, onProgress) {
-  return file.arrayBuffer().then((buffer) => new Promise((resolve, reject) => {
+// cere workerului o funcție din docxclean/web_api.py; file și options sunt opționale
+async function request(type, file, options, onProgress) {
+  const buffer = file ? await file.arrayBuffer() : undefined;
+  return new Promise((resolve, reject) => {
     const id = nextId++;
     pending.set(id, { resolve, reject, onProgress });
-    worker.postMessage({ id, type, name: file.name, bytes: buffer, options }, [buffer]);
-  }));
+    worker.postMessage({ id, type, name: file?.name, bytes: buffer, options },
+      buffer ? [buffer] : []);
+  });
 }
 
 worker.onmessage = (event) => {
@@ -41,6 +44,7 @@ worker.onmessage = (event) => {
     $("engine").textContent = NATIVE ? "Gata." : "Gata. Poți lucra și fără internet după prima încărcare.";
     $("engine").className = "engine ready";
     refreshButtons();
+    buildTitleForm();
     return;
   }
   if (msg.type === "fatal") {
@@ -63,7 +67,11 @@ worker.onmessage = (event) => {
 function refreshButtons() {
   const can = engineReady && files.length > 0 && !busy;
   $("clean").disabled = !can;
-  $("scan").disabled = !(engineReady && files.length === 1 && !busy);
+  const single = engineReady && files.length === 1 && !busy;
+  $("scan").disabled = !single;
+  $("check").disabled = !single;
+  $("title-open").disabled = !single;
+  $("title-make").disabled = !single;
 }
 
 function el(tag, text, className) {
@@ -165,17 +173,17 @@ async function shareNative(name, bytes) {
   await Share.share({ title: name, url: uri, dialogTitle: "Salvează sau trimite documentul" });
 }
 
-function saveButton(msg) {
+function saveButton(name, bytes, mime = DOCX_MIME, kind = "primary") {
   if (!NATIVE) {
-    const link = el("a", `Descarcă ${msg.name}`, "download");
-    link.href = URL.createObjectURL(new Blob([msg.bytes], { type: DOCX_MIME }));
-    link.download = msg.name;
+    const link = el("a", `Descarcă ${name}`, kind === "primary" ? "download" : "download secondary");
+    link.href = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    link.download = name;
     return link;
   }
-  const button = el("button", `Salvează sau trimite ${msg.name}`, "primary");
+  const button = el("button", `Salvează sau trimite ${name}`, kind);
   button.type = "button";
-  const bytes = new Uint8Array(msg.bytes);
-  button.addEventListener("click", () => shareNative(msg.name, bytes).catch((err) => {
+  bytes = new Uint8Array(bytes);
+  button.addEventListener("click", () => shareNative(name, bytes).catch((err) => {
     // închiderea foii fără alegere vine tot ca eroare: nu e nimic de arătat
     if (!/cancel/i.test(String(err?.message))) {
       console.error(err);
@@ -187,7 +195,7 @@ function saveButton(msg) {
 
 function showCleaned(msg) {
   const section = el("div");
-  section.append(el("h2", msg.name, "ok"), saveButton(msg));
+  section.append(el("h2", msg.result.out_name, "ok"), saveButton(msg.result.out_name, msg.bytes));
   if (msg.result.changes.length) section.append(el("p", "Ce s-a schimbat:"), list(msg.result.changes));
   else section.append(el("p", "Documentul era deja curat.", "muted"));
   if (msg.result.issues.length) {
@@ -203,7 +211,7 @@ async function scanOne() {
   const result = $("result");
   result.replaceChildren(el("p", "Se scanează...", "muted"));
   try {
-    const { result: r } = await request("scan", files[0], {});
+    const { result: r } = await request("scan", files[0]);
     const [title, level] = VERDICTS[r.verdict_code] || VERDICTS.none;
     const details = el("details");
     details.append(el("summary", "Arată raportul complet"), el("pre", r.report));
@@ -214,6 +222,78 @@ async function scanOne() {
     ];
     if (r.chat_residue) facts.push(`${r.chat_residue} resturi de chat sau șabloane necompletate: corectează-le manual`);
     result.replaceChildren(el("p", title, `verdict ${level}`), el("p", r.verdict_ro), list(facts), details);
+  } catch (err) {
+    result.replaceChildren(el("p", err.message, "err"));
+  }
+  busy = false;
+  refreshButtons();
+}
+
+// --- Mistake-Finder ---
+const KIND_LABELS = { ai: "Urmă AI", ai_style: "Stil tipic AI", copy: "Semn de copiere", typo: "Greșeală de scriere" };
+
+async function checkOne() {
+  busy = true;
+  refreshButtons();
+  const result = $("result");
+  result.replaceChildren(el("p", "Caut greșelile și urmele AI...", "muted"));
+  try {
+    const { result: r, bytes } = await request("check", files[0]);
+    const [title, level] = VERDICTS[r.verdict_code] || VERDICTS.none;
+    const counts = Object.entries(KIND_LABELS).map(([k, label]) => `${label}: ${r.counts[k] || 0}`);
+    // raportul are doar HTML și CSS; sandbox fără scripturi, ca un document străin
+    const frame = el("iframe", undefined, "report");
+    frame.setAttribute("sandbox", "");
+    frame.title = "Raportul Mistake-Finder";
+    frame.srcdoc = r.html;
+    const reportName = r.out_name.replace(/\.docx$/i, ".html");
+    result.replaceChildren(
+      el("p", title, `verdict ${level}`),
+      el("p", `${r.total} locuri marcate. ${counts.join(", ")}.`),
+      frame,
+      saveButton(r.out_name, bytes),
+      saveButton(reportName, new TextEncoder().encode(r.html), "text/html", "secondary"),
+      el("p", "Copia .docx are aceleași locuri evidențiate, cu comentarii pe margine.", "muted small"));
+  } catch (err) {
+    result.replaceChildren(el("p", err.message, "err"));
+  }
+  busy = false;
+  refreshButtons();
+}
+
+// --- foaia de titlu ---
+async function buildTitleForm() {
+  const { result: fields } = await request("title_fields");
+  const saved = JSON.parse(localStorage.getItem("docxclean-title") || "{}");
+  const box = $("title-fields");
+  for (const f of fields) {
+    const wrap = el("div", undefined, "field");
+    const label = el("label", f.label + (f.required ? " *" : ""));
+    label.htmlFor = "tf-" + f.key;
+    const input = el("input");
+    input.type = "text";
+    input.id = "tf-" + f.key;
+    input.name = f.key;
+    input.required = f.required;
+    input.value = saved[f.key] ?? f.default;
+    wrap.append(label, input);
+    box.append(wrap);
+  }
+}
+
+async function makeTitle(event) {
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData($("title-form")).entries());
+  localStorage.setItem("docxclean-title", JSON.stringify(values));
+  busy = true;
+  refreshButtons();
+  const result = $("result");
+  result.replaceChildren(el("p", "Se adaugă foaia de titlu...", "muted"));
+  try {
+    const { result: r, bytes } = await request("title", files[0], values);
+    const note = r.replaced ? "Foaia de titlu veche a fost înlocuită." : "Foaia de titlu a fost adăugată la început.";
+    result.replaceChildren(el("h2", r.out_name, "ok"), saveButton(r.out_name, bytes), el("p", note, "muted"));
+    $("title-panel").hidden = true;
   } catch (err) {
     result.replaceChildren(el("p", err.message, "err"));
   }
@@ -233,6 +313,9 @@ drop.addEventListener("drop", (e) => {
 });
 $("clean").addEventListener("click", cleanAll);
 $("scan").addEventListener("click", scanOne);
+$("check").addEventListener("click", checkOne);
+$("title-open").addEventListener("click", () => { $("title-panel").hidden = !$("title-panel").hidden; });
+$("title-form").addEventListener("submit", makeTitle);
 
 // setările de data trecută
 try {
@@ -244,6 +327,25 @@ try {
   if (saved.header) $("header").value = saved.header;
 } catch {
   localStorage.removeItem("docxclean-options");
+}
+
+// document primit din altă aplicație („Deschide cu” / „Trimite”), vezi
+// mobile/android/.../IncomingFilePlugin.java
+function base64ToBytes(data) {
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+if (NATIVE && window.Capacitor.Plugins.IncomingFile) {
+  window.Capacitor.Plugins.IncomingFile.addListener("fileOpened", (event) => {
+    if (event.error) {
+      $("result").replaceChildren(el("p", event.error, "err"));
+      return;
+    }
+    setFiles([new File([base64ToBytes(event.data)], event.name, { type: DOCX_MIME })]);
+  });
 }
 
 if (NATIVE) {
