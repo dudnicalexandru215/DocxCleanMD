@@ -45,7 +45,8 @@ KINDS = {
 # (daltonism, raport tipărit alb-negru)
 UNDERLINES = {"ai": "solid", "ai_style": "dashed", "copy": "double", "typo": "dotted"}
 COMMENT_AUTHOR = "DocxClean MD"
-NOT_PLAGIARISM_NOTE = ("Verificarea nu compară textul cu internetul sau cu alte lucrări. "
+NOT_PLAGIARISM_NOTE = ("Verificarea nu compară textul cu internetul sau cu alte lucrări "
+                       "(lucrările unei grupe se compară cu butonul „Compară lucrările”). "
                        "„Semn de copiere” înseamnă doar că o bucată de text arată altfel "
                        "decât restul (font, culoare, fundal), cum rămâne după copy-paste.")
 
@@ -272,9 +273,11 @@ def _layout(doc) -> list:
     return blocks
 
 
-def find_mistakes(doc, kinds=None) -> dict:
+def find_mistakes(doc, kinds=None, fingerprint=True) -> dict:
     """Raportul Mistake-Finder pentru un document deschis. Documentul nu se schimbă.
-    kinds: tipurile de semne căutate (din Setări, fila „Verificare”); implicit toate."""
+    kinds: tipurile de semne căutate (din Setări, fila „Verificare”); implicit toate.
+    fingerprint=False pentru documente făcute de noi din .pdf, .txt etc.: amprenta
+    .docx-ului ar descrie conversia, nu lucrarea."""
     wanted = set(KINDS) if kinds is None else set(kinds) & set(KINDS)
     paragraphs = []
     for index, (para, in_table) in enumerate(_body_paragraphs(doc)):
@@ -301,6 +304,8 @@ def find_mistakes(doc, kinds=None) -> dict:
 
     scan = scan_ai_traces_doc(doc)
     fp = scan.get("generator_fingerprint") or {}
+    if not fingerprint:
+        fp = {"verdict_code": "na", "verdict_ro": "se verifică doar la fișierele .docx"}
     return {
         "kinds": [k for k in KINDS if k in wanted],
         "paragraphs": out,
@@ -325,7 +330,18 @@ _VERDICT_TITLES = {
     "suspect_programmatic": "Risc mediu de text generat",
     "weak_fingerprint": "Risc scăzut de text generat",
     "none": "Nicio amprentă de generator",
+    "na": "Amprenta generatorului nu s-a verificat",
 }
+
+def verdict_line(report: dict) -> str:
+    """Verdictul într-o propoziție, fără scoruri: „Risc ridicat de text generat,
+    12 locuri marcate”. Punctele amprentei rămân doar în detalii."""
+    title = _VERDICT_TITLES.get(report.get("verdict_code"), _VERDICT_TITLES["none"])
+    total = report.get("total", 0)
+    marks = "niciun loc marcat" if not total else (
+        "1 loc marcat" if total == 1 else f"{total} {'de ' if total % 100 >= 20 else ''}locuri marcate")
+    return f"{title}, {marks}"
+
 
 _CSS = """
 :root { --ink:#1b1f1c; --muted:#535b55; --line:#c9cec9; --bg:#e9ece8; --paper:#fcfcfb; }
@@ -438,7 +454,6 @@ def render_html(report: dict, title: str) -> str:
                          f'{html.escape(m["message"])} <span class="muted">„{html.escape(fragment)}”'
                          f'</span></li>')
     notes = "".join(f"<li>{html.escape(n)}</li>" for n in report["notes"])
-    verdict = _VERDICT_TITLES.get(report["verdict_code"], report["verdict_ro"])
     return f"""<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -450,9 +465,8 @@ def render_html(report: dict, title: str) -> str:
 <body>
 <header>
   <h1>Verificare: {html.escape(title)}</h1>
-  <p class="muted">{report["words"]} cuvinte, {report["total"]} locuri marcate. DocxClean MD {__version__}.</p>
-  <p class="verdict">{html.escape(verdict)}</p>
-  <p class="muted">{html.escape(report["verdict_ro"])} (scor {report["points"]})</p>
+  <p class="verdict">{html.escape(verdict_line(report))}</p>
+  <p class="muted">{report["words"]} cuvinte. Amprenta generatorului: {html.escape(report["verdict_ro"] or "nu s-a găsit")}. DocxClean MD {__version__}.</p>
   <ul class="legend">{legend}</ul>
   <p class="muted">{html.escape(NOT_PLAGIARISM_NOTE)}</p>
 </header>
@@ -543,8 +557,9 @@ def check_file(src_path: str, kinds=None, out_dir: str = "") -> dict:
     el sau în out_dir (folderul pentru rezultate din Setări)."""
     from .readers import open_document
 
-    doc = open_document(src_path)
-    report = find_mistakes(doc, kinds)
+    doc = open_document(src_path, text_only=True)
+    is_docx = os.path.splitext(src_path)[1].lower() == ".docx"
+    report = find_mistakes(doc, kinds, fingerprint=is_docx)
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
         base = os.path.join(out_dir, os.path.splitext(os.path.basename(src_path))[0])
@@ -564,31 +579,43 @@ def check_file(src_path: str, kinds=None, out_dir: str = "") -> dict:
 def write_batch_summary(results, folder: str) -> str:
     """Pagina comună pentru mai multe documente verificate: câte semne are
     fiecare, cu legături spre raportul lui. results: [(cale, raport sau mesaj de eroare)]."""
+    head = "".join(f"<th>{html.escape(KINDS[k][0])}</th>" for k in KINDS)
     rows = []
-    for path, report in results:
+    order = {"confirmed_programmatic": 0, "likely_programmatic": 0, "suspect_programmatic": 1,
+             "weak_fingerprint": 2, "none": 3}
+    # cele cu risc mai mare și mai multe semne sus: profesorul le deschide primele
+    ranked = sorted(results, key=lambda r: (1, 0, 0) if not isinstance(r[1], dict) else
+                    (0, order.get(r[1]["verdict_code"], 3), -r[1]["total"]))
+    for path, report in ranked:
         name = html.escape(os.path.basename(path))
         if isinstance(report, dict):
-            counts = ", ".join(f"{KINDS[k][0].lower()}: {n}"
-                               for k, n in report["counts"].items() if n) or "nimic marcat"
             link = html.escape(os.path.basename(report["html_path"]))
-            rows.append(f'<li><a href="{link}">{name}</a>: {report["total"]} locuri '
-                        f'<span class="muted">({html.escape(counts)})</span></li>')
+            title = _VERDICT_TITLES.get(report["verdict_code"], _VERDICT_TITLES["none"])
+            cells = "".join(f'<td class="num">{report["counts"].get(k, 0)}</td>' for k in KINDS)
+            rows.append(f'<tr><td><a href="{link}">{name}</a></td><td>{html.escape(title)}</td>'
+                        f'{cells}<td class="num">{report["total"]}</td></tr>')
         else:
-            rows.append(f'<li>{name}: <span class="err">{html.escape(str(report))}</span></li>')
+            rows.append(f'<tr><td>{name}</td><td class="err" colspan="{len(KINDS) + 2}">'
+                        f'{html.escape(str(report))}</td></tr>')
+    table = (f'<table class="sum"><thead><tr><th>Document</th><th>Verdict</th>{head}'
+             f'<th>Total</th></tr></thead><tbody>{"".join(rows)}</tbody></table>')
     page = f"""<!DOCTYPE html>
 <html lang="ro">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verificare: {len(results)} documente</title>
-<style>{_CSS} .err {{ color: {KINDS["ai"][1]}; }}</style>
+<style>{_CSS} .err {{ color: {KINDS["ai"][1]}; }}
+.sum {{ border-collapse: collapse; width: 100%; background: var(--paper); }}
+.sum th, .sum td {{ border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; }}
+.sum th {{ font-size: 13px; }} .sum .num {{ text-align: right; }}</style>
 </head>
 <body>
 <header>
   <h1>Verificare: {len(results)} documente</h1>
   <p class="muted">DocxClean MD {__version__}. {html.escape(NOT_PLAGIARISM_NOTE)}</p>
 </header>
-<section class="list"><ol>{"".join(rows)}</ol></section>
+<section class="list">{table}</section>
 </body>
 </html>
 """

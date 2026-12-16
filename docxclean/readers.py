@@ -24,6 +24,9 @@ DOCX = ".docx"
 TEXT_EXTS = {".txt", ".md", ".markdown"}
 OFFICE_EXTS = {".doc", ".odt", ".rtf"}
 SUPPORTED_EXTS = {DOCX} | TEXT_EXTS | OFFICE_EXTS
+# doar pentru verificare și comparare: din pdf și pptx se ia textul, formatarea se pierde
+READ_ONLY_EXTS = {".pdf", ".pptx"}
+CHECK_EXTS = SUPPORTED_EXTS | READ_ONLY_EXTS
 
 CONVERT_TIMEOUT_S = 180
 _CODE_FONT = "Consolas"   # rm_standard recunoaște codul după fontul monospace
@@ -53,10 +56,10 @@ def is_supported(path: str) -> bool:
     return os.path.splitext(path)[1].lower() in SUPPORTED_EXTS
 
 
-def open_document(path: str):
+def open_document(path: str, text_only: bool = False):
     """Orice format suportat -> document python-docx. ValueError cu mesaj
     pentru om dacă fișierul lipsește, formatul nu e suportat sau conversia
-    a eșuat."""
+    a eșuat. text_only=True acceptă și .pdf și .pptx (doar textul)."""
     if not os.path.isfile(path):
         raise ValueError(f"Fișierul nu există: {path}")
     ext = os.path.splitext(path)[1].lower()
@@ -70,8 +73,66 @@ def open_document(path: str):
         return text_to_document(_read_text(path), markdown=ext != ".txt")
     if ext in OFFICE_EXTS:
         return _office_to_document(path)
+    if text_only and ext == ".pdf":
+        return text_to_document(_pdf_text(path), markdown=False)
+    if text_only and ext == ".pptx":
+        return text_to_document(_pptx_text(path), markdown=False)
+    allowed = CHECK_EXTS if text_only else SUPPORTED_EXTS
     raise ValueError("Formatul nu e suportat. Se pot deschide: "
-                     + ", ".join(sorted(SUPPORTED_EXTS)) + ".")
+                     + ", ".join(sorted(allowed)) + ".")
+
+
+def _pdf_text(path: str) -> str:
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError
+    try:
+        reader = PdfReader(path)
+        if reader.is_encrypted:
+            raise ValueError("PDF-ul e protejat cu parolă.")
+        pages = [page.extract_text() or "" for page in reader.pages]
+    except PdfReadError as e:
+        raise ValueError(f"Nu pot citi PDF-ul: {e}") from e
+    text = _join_pdf_lines("\n\n".join(pages))
+    if not text.strip():
+        raise ValueError("PDF-ul nu are text (probabil e scanat ca imagine).")
+    return text
+
+
+def _join_pdf_lines(text: str) -> str:
+    """În PDF fiecare rând vizual e o linie separată. Liniile unui paragraf se
+    lipesc la loc; paragraf nou doar după un rând gol sau o propoziție încheiată
+    urmată de majusculă."""
+    out = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            out.append("")
+        elif out and out[-1] and not (out[-1][-1] in ".!?:" and line[0].isupper()):
+            out[-1] = out[-1][:-1] + line if out[-1].endswith("-") else f"{out[-1]} {line}"
+        else:
+            out.append(line)
+    return "\n\n".join(p for p in out if p)
+
+
+def _pptx_text(path: str) -> str:
+    from pptx import Presentation
+    from pptx.exc import PackageNotFoundError
+    try:
+        prs = Presentation(path)
+    except (PackageNotFoundError, KeyError, ValueError) as e:
+        raise ValueError(f"Nu pot deschide prezentarea: {e}") from e
+    parts = []
+    for slide in prs.slides:
+        for shape in slide.shapes:
+            if shape.has_text_frame:
+                parts += [p.text for p in shape.text_frame.paragraphs if p.text.strip()]
+        if slide.has_notes_slide:
+            notes = slide.notes_slide.notes_text_frame
+            if notes is not None and notes.text.strip():
+                parts.append(notes.text)
+    if not parts:
+        raise ValueError("Prezentarea nu are text.")
+    return "\n\n".join(parts)
 
 
 # ------------------------------------------------------------------ text
