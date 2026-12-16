@@ -40,13 +40,21 @@ def test_summarize_changes_empty_stats():
 
 # --- fereastra reală ----------------------------------------------------------
 
+@pytest.fixture(scope="module")
+def root():
+    # o singură fereastră pe modul: tkdnd nu se încarcă stabil în multe
+    # interpretoare Tcl create și distruse unul după altul (eșua aleator în CI)
+    window = gui.DndCTk()
+    window.withdraw()
+    yield window
+    window.destroy()
+
+
 @pytest.fixture
-def app():
-    root = gui.DndCTk()
-    root.withdraw()
-    application = gui.DocxCleanApp(root)
-    yield application
-    root.destroy()
+def app(root):
+    for child in root.winfo_children():
+        child.destroy()
+    return gui.DocxCleanApp(root)
 
 
 def _fixtures():
