@@ -1,6 +1,24 @@
 {
-  "margin_preset": "ctf",
-  "header_text": "",
+  "version": 2,
+  "appearance": "light",
+  "accent": "verde",
+  "ui_scale": 1.0,
+  "mode": "clean",
+  "profile": "ctf",
+  "custom_profiles": [],
+  "clean": {
+    "ai": true,
+    "deep_ai": true,
+    "rm": true,
+    "toc": true,
+    "pdf": false,
+    "header_text": ""
+  },
+  "output": {
+    "folder": "",
+    "suffix": "_Curat",
+    "open_after": false
+  },
   "title": {
     "institutia": "IP Colegiul Tehnic Feroviar din Bălți",
     "tip_lucrare": "RAPORT",
@@ -14,6 +32,13 @@
     "orasul": "Bălți",
     "anul": ""
   },
-  "deep_ai": true,
-  "appearance": "system"
+  "finder": {
+    "kinds": [
+      "ai",
+      "ai_style",
+      "copy",
+      "typo"
+    ]
+  },
+  "check_updates": true
 }
