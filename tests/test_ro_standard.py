@@ -75,3 +75,21 @@ def test_pdf_path_with_quotes_goes_through_environment(tmp_path, monkeypatch):
     assert pdf.endswith("Raport 'final'.pdf")
     assert calls["env"]["DCX_SRC"].endswith("Raport 'final'.docx")
     assert not any("final" in a for a in calls["args"])
+
+
+def test_external_fields_are_locked_before_word(tmp_path):
+    from docxclean import pdf_export
+    src = tmp_path / "campuri.docx"
+    doc = Document()
+    para = doc.add_paragraph()
+    fld = OxmlElement("w:fldSimple")
+    fld.set(qn("w:instr"), r' INCLUDEPICTURE "\\server\share\x.png" ')
+    para._p.append(fld)
+    toc = OxmlElement("w:fldSimple")
+    toc.set(qn("w:instr"), ' TOC \\o "1-3" ')
+    doc.add_paragraph()._p.append(toc)
+    doc.save(src)
+    assert pdf_export._prepare_for_word(str(src)) == 1
+    fields = list(Document(src).element.body.iter(qn("w:fldSimple")))
+    assert fields[0].get(qn("w:fldLock")) == "1"
+    assert fields[1].get(qn("w:fldLock")) is None
