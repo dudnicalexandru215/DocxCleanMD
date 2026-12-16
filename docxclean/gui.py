@@ -30,6 +30,7 @@ from .config import (
     save_config,
     setup_logging,
 )
+from .pdf_export import export_pdf, word_available
 from .pipeline import PROGRESS_STEPS, OperationCancelled, process_document_with_stats
 from .title_page import apply_title_page, title_page_lines
 
@@ -127,6 +128,10 @@ def summarize_changes(stats: dict) -> list:
     if links:
         lines.append(f"{links} linkuri curățate de parametri AI")
     rm = stats.get("rm") or {}
+    if stats.get("pdf_error"):
+        lines.append(f"PDF nu s-a creat: {stats['pdf_error']}")
+    if stats.get("pdf"):
+        lines.append(f"PDF salvat: {os.path.basename(stats['pdf'])} (cuprins și pagini actualizate)")
     if rm.get("diacritics"):
         lines.append(f"{rm['diacritics']} litere ş/ţ cu sedilă înlocuite cu ș/ț")
     if rm.get("headings"):
@@ -167,6 +172,7 @@ class DocxCleanApp:
         self._last_scan_report = None
         self._last_scan_text = ""
         self._file_rows = []
+        self._steps = PROGRESS_STEPS
         self._advanced_open = False
         self._result_q = queue.Queue()  # firul de lucru -> firul principal (fără apeluri Tk din fir)
         self._scan_q = queue.Queue()
@@ -328,6 +334,14 @@ class DocxCleanApp:
         self.sw_rm.select()
         self.sw_toc = switch("Inserează cuprins automat")
         self.sw_toc.select()
+        # PDF doar prin Word instalat: el calculează cuprinsul și paginile
+        self._has_word = word_available()
+        self.sw_pdf = switch("Salvează și PDF (prin Microsoft Word)"
+                             if self._has_word else "Salvează și PDF (necesită Microsoft Word)")
+        if self._has_word and self.cfg.get("export_pdf", False):
+            self.sw_pdf.select()
+        if not self._has_word:
+            self.sw_pdf.configure(state="disabled")
 
         # Antet pagină: gol = se păstrează antetul existent (doar formatat)
         ctk.CTkLabel(adv, text="Text în antetul paginii", font=self.f_small,
@@ -570,8 +584,11 @@ class DocxCleanApp:
             return
         options = dict(do_ai=do_ai, do_rm=do_rm, do_toc=bool(self.sw_toc.get()),
                        deep_ai=bool(self.sw_deep.get()), preset=self.preset_var.get(),
-                       header_text=self.header_entry.get().strip())
+                       header_text=self.header_entry.get().strip(),
+                       pdf=self._has_word and bool(self.sw_pdf.get()))
         self.cfg["header_text"] = options["header_text"]
+        self.cfg["export_pdf"] = options["pdf"]
+        self._steps = PROGRESS_STEPS + ([("pdf", "Export PDF prin Word")] if options["pdf"] else [])
         self.cfg["deep_ai"] = options["deep_ai"]
         save_config(self.cfg)
 
@@ -597,7 +614,7 @@ class DocxCleanApp:
     def _worker(self, paths, options):
         """Rulează în fir separat. NICIODATĂ apeluri Tk de aici: totul ajunge
         la interfață prin coadă, preluat de _poll_results din firul principal."""
-        keys = [k for k, _ in PROGRESS_STEPS]
+        keys = [k for k, _ in self._steps]
         for idx, path in enumerate(paths):
             def progress(key, idx=idx):
                 if self._cancel.is_set():
@@ -608,6 +625,13 @@ class DocxCleanApp:
                     path, options["do_ai"], options["do_rm"], add_toc=options["do_toc"],
                     preset=options["preset"], header_text=options["header_text"] or None,
                     deep_ai=options["deep_ai"], progress=progress)
+                if options["pdf"]:
+                    progress("pdf")
+                    try:
+                        stats["pdf"] = export_pdf(out)
+                    except ValueError as e:
+                        # .docx e deja salvat: eșecul PDF nu anulează curățarea
+                        stats["pdf_error"] = str(e)
                 self._result_q.put(("file_done", idx, True, out, stats))
             except OperationCancelled:
                 self._result_q.put(("cancelled", idx))
@@ -637,11 +661,11 @@ class DocxCleanApp:
         total = max(1, len(self.files))
         if kind == "progress":
             _, idx, step = msg
-            label = PROGRESS_STEPS[step][1]
+            label = self._steps[step][1]
             prefix = f"Documentul {idx + 1} din {total}. " if total > 1 else ""
             self.progress_label.configure(
-                text=f"{prefix}Pasul {step + 1} din {len(PROGRESS_STEPS)}: {label}")
-            self.progress_bar.set((idx + (step + 1) / len(PROGRESS_STEPS)) / total)
+                text=f"{prefix}Pasul {step + 1} din {len(self._steps)}: {label}")
+            self.progress_bar.set((idx + (step + 1) / len(self._steps)) / total)
             self._set_row_state(idx, "se procesează")
         elif kind == "file_done":
             _, idx, ok, payload, stats = msg

@@ -40,3 +40,38 @@ def test_turkish_text_keeps_cedilla(tmp_path):
     doc.save(src)
     out = m.process_document(str(src), do_ai=False, do_rm=True, add_toc=False, preset="ctf")
     assert "Kuşadası" in "\n".join(p.text for p in Document(out).paragraphs)
+
+
+def test_pdf_export_without_word_gives_clear_message(tmp_path, monkeypatch):
+    from docxclean import pdf_export
+    monkeypatch.setattr(pdf_export, "word_available", lambda: False)
+    src = tmp_path / "doc.docx"
+    Document().save(src)
+    try:
+        pdf_export.export_pdf(str(src))
+    except ValueError as e:
+        assert "Microsoft Word" in str(e)
+    else:
+        raise AssertionError("fără Word exportul trebuie să dea o eroare clară")
+
+
+def test_pdf_path_with_quotes_goes_through_environment(tmp_path, monkeypatch):
+    """Numele fișierului nu ajunge în textul comenzii PowerShell."""
+    import subprocess
+
+    from docxclean import pdf_export
+    src = tmp_path / "Raport 'final'.docx"
+    Document().save(src)
+    calls = {}
+
+    def fake_run(args, env, **_kw):
+        calls["args"], calls["env"] = args, env
+        open(env["DCX_PDF"], "wb").close()   # Word ar crea PDF-ul
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(pdf_export, "word_available", lambda: True)
+    monkeypatch.setattr(pdf_export.subprocess, "run", fake_run)
+    pdf = pdf_export.export_pdf(str(src))
+    assert pdf.endswith("Raport 'final'.pdf")
+    assert calls["env"]["DCX_SRC"].endswith("Raport 'final'.docx")
+    assert not any("final" in a for a in calls["args"])
