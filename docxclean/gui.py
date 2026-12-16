@@ -1036,7 +1036,9 @@ def _resource_path(name: str):
     return path if os.path.exists(path) else None
 
 
-def main():
+def main(argv=None):
+    """argv: căi .docx primite din linia de comandă sau din meniul Explorer
+    „Curăță cu DocxClean MD” (instalatorul trimite fișierul ca argument)."""
     setup_logging()
     log.info("Pornire DocxClean MD %s", __version__)
     root = DndCTk()
@@ -1047,5 +1049,9 @@ def main():
             root.iconbitmap(icon)
         except tk.TclError:
             log.warning("Iconul nu s-a încărcat: %s", icon, exc_info=True)
-    DocxCleanApp(root)
+    app = DocxCleanApp(root)
+    paths = [p for p in (sys.argv[1:] if argv is None else argv)
+             if p.lower().endswith(".docx") and os.path.isfile(p)]
+    if paths:
+        app._set_files(paths)
     root.mainloop()

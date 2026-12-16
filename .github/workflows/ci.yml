@@ -34,3 +34,35 @@ jobs:
           { grep -E "^(FAILED|ERROR) " pytest-output.txt; grep -E "^E +FAIL " pytest-output.txt | sort -u; } | head -10 | while IFS= read -r line; do
             echo "::error::$line"
           done
+
+  installer:
+    # exe + instalator la fiecare push; fișierul se descarcă din pagina run-ului
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build exe
+        run: |
+          python tools\make_icon.py
+          python -m PyInstaller --noconfirm DocxCleanMD.spec
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $ver = python -c "from docxclean.config import __version__; print(__version__)"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVer=$ver" installer\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem Output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DocxCleanMD-setup
+          path: Output/*.exe
+          retention-days: 14

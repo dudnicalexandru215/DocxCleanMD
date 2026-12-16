@@ -4,11 +4,11 @@ title Build DocxClean MD
 cd /d "%~dp0"
 
 echo ============================================
-echo   DocxClean MD - Build .exe (PyInstaller)
+echo   DocxClean MD - build exe + instalator
 echo ============================================
 echo.
 
-REM --- 1) Verificare Python ---
+REM --- 1) Python ---
 python --version >nul 2>&1
 if errorlevel 1 (
     echo [EROARE] Python nu este instalat sau nu e in PATH.
@@ -18,56 +18,57 @@ if errorlevel 1 (
     exit /b 1
 )
 
-REM --- 2) Instalare dependente ---
+REM --- 2) Dependente ---
 echo [1/4] Instalez dependentele...
-pip install -q -r requirements-dev.txt
+python -m pip install -q -r requirements-dev.txt
 if errorlevel 1 (
     echo [EROARE] Instalarea dependentelor a esuat. Verifica conexiunea la internet.
     pause
     exit /b 1
 )
 
-REM --- 3) Generare icon.ico din assets\icon.png (daca exista) ---
+REM --- 3) Iconuri din assets\icon.png ---
 echo [2/4] Generez iconurile...
 python tools\make_icon.py
 if errorlevel 1 (
-    echo [EROARE] Generarea iconurile a esuat.
+    echo [EROARE] Generarea iconurilor a esuat.
     pause
     exit /b 1
 )
 
-REM --- 4) Build ---
+REM --- 4) Exe (setarile sunt in DocxCleanMD.spec) ---
 echo [3/4] Generez executabilul...
-
-if exist assets\icon.ico (
-    set ICON_ARGS=--icon assets\icon.ico --add-data "assets\icon.ico;."
-) else (
-    set ICON_ARGS=
-)
-
-pyinstaller --noconfirm --onefile --windowed --name DocxCleanMD ^
-    %ICON_ARGS% ^
-    --collect-all customtkinter ^
-    --collect-all tkinterdnd2 ^
-    main.py
+python -m PyInstaller --noconfirm DocxCleanMD.spec
 if errorlevel 1 (
     echo [EROARE] Build-ul a esuat. Vezi mesajele de mai sus.
     pause
     exit /b 1
 )
 
-echo.
-echo [4/4] GATA!
-echo Executabilul se afla aici:  %cd%\dist\DocxCleanMD.exe
-echo.
-if exist assets\icon.ico (
-    echo Iconul custom a fost aplicat pe .exe si pe fereastra aplicatiei.
-) else (
-    echo [INFO] Nu exista assets\icon.png - exe-ul foloseste iconul implicit.
-    echo        Salveaza imaginea dorita ca assets\icon.png si ruleaza din nou.
+REM --- 5) Instalator, daca Inno Setup e instalat ---
+echo [4/4] Compilez instalatorul...
+for /f "delims=" %%v in ('python -c "from docxclean.config import __version__; print(__version__)"') do set APP_VER=%%v
+set ISCC=
+for %%p in ("%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" "%ProgramFiles%\Inno Setup 6\ISCC.exe" "%ProgramFiles(x86)%\Inno Setup 7\ISCC.exe" "%ProgramFiles%\Inno Setup 7\ISCC.exe" "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe") do (
+    if exist %%p set ISCC=%%p
 )
+if not defined ISCC (
+    echo [INFO] Inno Setup nu a fost gasit: instalatorul nu s-a compilat.
+    echo        Instaleaza-l de la https://jrsoftware.org/isdl.php si ruleaza din nou.
+    echo        Exe-ul e gata oricum: %cd%\dist\DocxCleanMD.exe
+    pause
+    exit /b 0
+)
+%ISCC% /Qp /DAppVer=%APP_VER% installer\installer.iss
+if errorlevel 1 (
+    echo [EROARE] Compilarea instalatorului a esuat.
+    pause
+    exit /b 1
+)
+
 echo.
-echo Acel .exe functioneaza pe ORICE calculator Windows 10/11 x64,
-echo FARA sa aiba Python instalat. Doar copiaza-l si ruleaza-l.
+echo GATA, versiunea %APP_VER%
+echo   exe:         %cd%\dist\DocxCleanMD.exe
+echo   instalator:  %cd%\Output\Setup_DocxCleanMD_%APP_VER%.exe
 echo.
 pause

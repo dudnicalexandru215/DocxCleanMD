@@ -1,27 +1,25 @@
 # -*- mode: python ; coding: utf-8 -*-
+# Build:  pyinstaller --noconfirm DocxCleanMD.spec   (build.bat face asta)
+import os
+
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('assets/icon.ico', '.')]
+ICON = os.path.join("assets", "icon.ico")
+datas = [(ICON, ".")] if os.path.isfile(ICON) else []
 binaries = []
 hiddenimports = []
-tmp_ret = collect_all('customtkinter')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('tkinterdnd2')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-
+for package in ("customtkinter", "tkinterdnd2"):
+    pkg_datas, pkg_binaries, pkg_hidden = collect_all(package)
+    datas += pkg_datas
+    binaries += pkg_binaries
+    hiddenimports += pkg_hidden
 
 a = Analysis(
-    ['main.py'],
-    pathex=[],
+    ["main.py"],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
-    hookspath=[],
-    hooksconfig={},
-    runtime_hooks=[],
-    excludes=[],
-    noarchive=False,
-    optimize=0,
+    excludes=["pytest", "ruff"],
 )
 pyz = PYZ(a.pure)
 
@@ -31,18 +29,12 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='DocxCleanMD',
+    name="DocxCleanMD",
     debug=False,
-    bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
-    upx_exclude=[],
+    # fără UPX: exe-urile comprimate cu UPX sunt des marcate fals de antivirus
+    upx=False,
     runtime_tmpdir=None,
     console=False,
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
-    icon=['assets/icon.ico'],
+    icon=[ICON] if os.path.isfile(ICON) else None,
 )
