@@ -25,6 +25,8 @@ nsmap.setdefault("v", "urn:schemas-microsoft-com:vml")
 import main as app_main  # noqa: E402
 from tkinterdnd2 import TkinterDnD  # noqa: E402
 
+from docxclean.settings import Settings  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 INTRARI = os.path.join(HERE, "01_intrari")
 RULARE = os.path.join(HERE, "02_test_rulare")
@@ -308,10 +310,8 @@ def run_through_app(files):
     root = TkinterDnD.Tk()
     statuses = {}
     try:
-        app = app_main.DocxCleanApp(root)
-        app.preset_var.set("ctf")
-        for sw in (app.sw_ai, app.sw_rm, app.sw_toc):
-            sw.select()
+        settings = Settings({}, persist=False)   # implicit: profil CTF, AI + RM + cuprins
+        app = app_main.DocxCleanApp(root, settings=settings)
         for name, src, _out in files:
             app._set_file(src)
             app.start_clean()

@@ -6,6 +6,7 @@ import os
 import pytest
 
 from docxclean import gui
+from docxclean.settings import Settings
 
 FIXTURES = os.path.join(os.path.dirname(__file__), "01_intrari")
 
@@ -54,7 +55,8 @@ def root():
 def app(root):
     for child in root.winfo_children():
         child.destroy()
-    return gui.DocxCleanApp(root)
+    # setări doar în memorie: testele nu scriu settings.json-ul utilizatorului
+    return gui.DocxCleanApp(root, settings=Settings({}, persist=False))
 
 
 def _fixtures():
@@ -76,24 +78,60 @@ def test_multiple_files_enable_clean_but_not_title(app):
     assert len(app._file_rows) == 2
 
 
-def test_rm_switch_disables_dependent_options(app):
-    app.sw_rm.deselect()
-    app._sync_switch_states()
-    assert app.sw_toc.cget("state") == "disabled"
-    assert app.preset_menu.cget("state") == "disabled"
+def test_long_file_list_shows_first_rows_and_a_count(app, tmp_path):
+    files = []
+    for i in range(8):
+        path = tmp_path / f"doc{i}.docx"
+        path.write_bytes(b"x")
+        files.append(str(path))
+    app._set_files(files)
+    assert len(app._file_rows) == 5
+    texts = [w.cget("text") for row in app.files_list.winfo_children()
+             for w in row.winfo_children()]
+    assert "și încă 3" in texts
 
 
-def test_preset_var_updates_menu(app):
-    app.preset_var.set("usm")
-    assert app.preset_menu.get().startswith("USM")
-
-
-def test_advanced_section_toggles(app):
-    app.toggle_advanced()
+def test_mode_switch_shows_one_primary_button(app):
+    app.set_mode("check")
     app.root.update()
-    assert app.adv_frame.winfo_manager() == "pack"
-    app.toggle_advanced()
-    assert app.adv_frame.winfo_manager() == ""
+    assert app.check_btn.winfo_manager() == "pack"
+    assert app.clean_btn.winfo_manager() == ""
+    assert app.settings.get("mode") == "check"
+    app.set_mode("clean")
+    assert app.clean_btn.winfo_manager() == "pack"
+    assert app.check_btn.winfo_manager() == ""
+
+
+def test_summary_names_the_chosen_profile(app):
+    app.settings.set("profile", "usm")
+    app.on_settings_changed()
+    assert "USM" in app.summary_label.cget("text")
+
+
+def test_settings_window_builds_every_tab(app):
+    window = app.open_settings("Formatare")
+    app.root.update()
+    for tab in ("Aspect", "Curățare", "Formatare", "Fișiere", "Verificare",
+                "Foaia de titlu", "General"):
+        window.tabs.set(tab)
+    window.close()
+
+
+def test_rm_switch_disables_dependent_options(app):
+    window = app.open_settings("Curățare")
+    window.sw_rm.deselect()
+    window._sync_clean()
+    assert window.sw_toc.cget("state") == "disabled"
+    window.close()
+
+
+def test_builtin_profile_is_read_only_until_copied(app):
+    window = app.open_settings("Formatare")
+    assert window.save_profile_btn.cget("state") == "disabled"
+    window._copy_profile()
+    assert window.save_profile_btn.cget("state") == "normal"
+    assert not app.settings.profile().builtin
+    window.close()
 
 
 def test_title_dialog_builds_with_preview(app):

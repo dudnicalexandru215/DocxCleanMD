@@ -6,6 +6,9 @@ from PyInstaller.utils.hooks import collect_all
 
 ICON = os.path.join("assets", "icon.ico")
 datas = [(ICON, ".")] if os.path.isfile(ICON) else []
+# IBM Plex Sans (licență OFL): se încarcă la pornire doar pentru program (ui/theme.py)
+FONTS = os.path.join("assets", "fonts")
+datas += [(os.path.join(FONTS, name), FONTS) for name in os.listdir(FONTS)]
 binaries = []
 hiddenimports = []
 for package in ("customtkinter", "tkinterdnd2"):
