@@ -17,6 +17,10 @@ după standardul academic din Republica Moldova.
   titluri H1/H2/H3 numerotate (fără „Capitol/Subcapitol”), TOC automat,
   numerotare pagini jos/centru (pagina de titlu fără număr), cod Courier New 10 pt,
   limba ro-RO, bibliografie cu indent suspendat
+- ş ţ cu sedilă devin ș ț cu virgulă în tot documentul
+- **Export PDF** prin Microsoft Word, cu cuprinsul actualizat
+- Lista **„De verificat manual”**: figuri fără legendă, tabele fără titlu,
+  surse necitate, titluri care sar un nivel, secțiuni goale
 - **Generator foaie de titlu** (butonul „Foaia de titlu”, cu previzualizare)
 - Mai multe documente deodată, progres pe pași cu anulare, lista „ce s-a
   schimbat” după curățare, temă luminoasă/întunecată; detalii în
@@ -148,9 +152,12 @@ python main.py
 
 ## Build
 
-Rulați `build.bat` (PyInstaller, onefile) → `dist\DocxCleanMD.exe`.
-Installerul Inno Setup: `installer\installer.iss` (după `build.bat`)
-→ `Output\Setup_DocxCleanMD.exe`. Folderurile `build\`, `dist\` și
+Rulați `build.bat`: produce `dist\DocxCleanMD.exe` (PyInstaller, onefile,
+setările în `DocxCleanMD.spec`) și, dacă Inno Setup e instalat,
+`Output\Setup_DocxCleanMD_<versiune>.exe`. Instalatorul nu cere drepturi
+de administrator și poate adăuga „Curata cu DocxClean MD” în meniul clic
+dreapta pe .docx. CI-ul îl construiește la fiecare push (artefactul
+`DocxCleanMD-setup`). Folderurile `build\`, `dist\` și
 `Output\` conțin artefacte generate și nu se versionează — executabilele
 publicate se pun în **GitHub Releases**, nu în repo.
 
@@ -167,6 +174,8 @@ docxclean\rm_standard.py        pasul 2: standardul academic RM
 docxclean\title_page.py         generatorul foii de titlu
 docxclean\pipeline.py           procesarea unui fișier, salvarea *_Curat.docx
 docxclean\gui.py                interfața grafică
+docxclean\compliance.py         lista „De verificat manual”
+docxclean\pdf_export.py         export PDF prin Word (COM din PowerShell)
 pyproject.toml                  configurare ruff și pytest
 build.bat                       build PyInstaller (onefile)
 DocxCleanMD.spec                specificația PyInstaller

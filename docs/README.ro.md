@@ -17,6 +17,13 @@ python-docx, după standardul academic din Republica Moldova.
   1.25 cm, titluri H1/H2/H3 numerotate (fără „Capitol/Subcapitol”), TOC
   automat, numerotare pagini jos/centru (pagina de titlu fără număr), cod
   Courier New 10 pt, limba ro-RO, bibliografie cu indent suspendat;
+- Diacritice corecte: ş ţ cu sedilă devin ș ț cu virgulă în tot documentul
+  (textul marcat ca turcă rămâne neatins);
+- **Export PDF** prin Microsoft Word, cu cuprinsul și paginile actualizate
+  (opțiunea apare în „Setări avansate” doar dacă Word e instalat);
+- Lista **„De verificat manual”** după curățare: figuri fără legendă, tabele
+  fără titlu, surse din bibliografie necitate, trimiteri [N] fără sursă,
+  titluri care sar un nivel, secțiuni goale, lipsa Introducerii/Concluziilor;
 - **Generator foaie de titlu** (butonul „Generează foaia de titlu”).
 
 Descrierea detaliată a detectării AI este în
@@ -60,9 +67,13 @@ pentru actualizări este mai comod `git pull`.
 build.bat
 ```
 
-produce `dist\DocxCleanMD.exe`. Installerul Inno Setup:
-`installer\installer.iss` (după `build.bat`) →
-`Output\Setup_DocxCleanMD.exe`.
+produce `dist\DocxCleanMD.exe` și, dacă Inno Setup 6/7 e instalat,
+instalatorul `Output\Setup_DocxCleanMD_<versiune>.exe` (versiunea se ia din
+`docxclean\config.py`). Instalatorul pune programul pentru utilizatorul
+curent, fără drepturi de administrator, și poate adăuga comanda „Curata cu
+DocxClean MD” în meniul clic dreapta pe fișierele .docx. CI-ul construiește
+același instalator la fiecare push (artefactul `DocxCleanMD-setup` din
+pagina run-ului din GitHub Actions).
 
 ## Utilizare
 
