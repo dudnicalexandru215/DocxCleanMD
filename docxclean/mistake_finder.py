@@ -36,11 +36,14 @@ from .text_clean import _AI_TOKENS_RE, AI_CITATION_RES, RE_MD_HASHES
 
 # tip -> (denumire, culoarea în HTML, culoarea de evidențiere în Word)
 KINDS = {
-    "ai": ("Urmă AI", "#d92d20", WD_COLOR_INDEX.PINK),
-    "ai_style": ("Stil tipic AI", "#dc6803", WD_COLOR_INDEX.YELLOW),
-    "copy": ("Semn de copiere", "#7a5af8", WD_COLOR_INDEX.TURQUOISE),
-    "typo": ("Greșeală de scriere", "#1570ef", WD_COLOR_INDEX.BRIGHT_GREEN),
+    "ai": ("Urmă AI", "#c0392b", WD_COLOR_INDEX.PINK),
+    "ai_style": ("Stil tipic AI", "#a35a00", WD_COLOR_INDEX.YELLOW),
+    "copy": ("Semn de copiere", "#0f7c7a", WD_COLOR_INDEX.TURQUOISE),
+    "typo": ("Greșeală de scriere", "#2a5fbf", WD_COLOR_INDEX.BRIGHT_GREEN),
 }
+# fiecare tip are și altă linie, ca semnele să se deosebească și fără culori
+# (daltonism, raport tipărit alb-negru)
+UNDERLINES = {"ai": "solid", "ai_style": "dashed", "copy": "double", "typo": "dotted"}
 COMMENT_AUTHOR = "DocxClean MD"
 NOT_PLAGIARISM_NOTE = ("Verificarea nu compară textul cu internetul sau cu alte lucrări. "
                        "„Semn de copiere” înseamnă doar că o bucată de text arată altfel "
@@ -269,8 +272,10 @@ def _layout(doc) -> list:
     return blocks
 
 
-def find_mistakes(doc) -> dict:
-    """Raportul Mistake-Finder pentru un document deschis. Documentul nu se schimbă."""
+def find_mistakes(doc, kinds=None) -> dict:
+    """Raportul Mistake-Finder pentru un document deschis. Documentul nu se schimbă.
+    kinds: tipurile de semne căutate (din Setări, fila „Verificare”); implicit toate."""
+    wanted = set(KINDS) if kinds is None else set(kinds) & set(KINDS)
     paragraphs = []
     for index, (para, in_table) in enumerate(_body_paragraphs(doc)):
         runs = _runs_with_offsets(para._p)
@@ -286,7 +291,7 @@ def find_mistakes(doc) -> dict:
     for item in paragraphs:
         marks = _text_marks(item["text"], item["code"]) + copies.get(item["index"], []) \
             + _link_marks(doc, item["para"]._p, item["runs"])
-        marks = _merge(marks)
+        marks = _merge([m for m in marks if m["kind"] in wanted])
         for m in marks:
             number += 1
             m["n"] = number
@@ -297,6 +302,7 @@ def find_mistakes(doc) -> dict:
     scan = scan_ai_traces_doc(doc)
     fp = scan.get("generator_fingerprint") or {}
     return {
+        "kinds": [k for k in KINDS if k in wanted],
         "paragraphs": out,
         "layout": _layout(doc),
         "counts": dict(counts),
@@ -341,6 +347,7 @@ h1 { font-size: 22px; margin: 0 0 4px; }
 .page td { border: 1px solid #555; padding: 2pt 6pt; vertical-align: top; }
 .page td p { text-indent: 0; text-align: left; }
 mark { background: none; color: inherit; border-bottom: 3px solid; padding: 0; }
+.legend i { border-bottom: 3px solid; }
 .page sup { font: 700 9px "Segoe UI", sans-serif; margin: 0 1px; }
 .inv { font: 700 9px "Segoe UI", sans-serif; padding: 0 2px; border-radius: 2px; color: #fff; }
 .list ol { padding-left: 28px; }
@@ -376,7 +383,7 @@ def _render_text(text: str, marks: list) -> str:
             out.append(html.escape(piece))
         else:
             top = min(active, key=lambda m: _PRIORITY[m["kind"]])
-            style = f"border-color:{KINDS[top['kind']][1]}"
+            style = f"border-color:{KINDS[top['kind']][1]};border-bottom-style:{UNDERLINES[top['kind']]}"
             if any(m["kind"] == "copy" for m in active):
                 style += f";background:{KINDS['copy'][1]}26"
             elif top["kind"] != "copy":
@@ -417,8 +424,9 @@ def _render_page(report: dict) -> str:
 def render_html(report: dict, title: str) -> str:
     counts = report["counts"]
     legend = "".join(
-        f'<li><i style="background:{color}"></i>{label}: {counts.get(kind, 0)}</li>'
-        for kind, (label, color, _w) in KINDS.items())
+        f'<li><i style="background:{color}33;border-color:{color};'
+        f'border-bottom-style:{UNDERLINES[kind]}"></i>{label}: {counts.get(kind, 0)}</li>'
+        for kind, (label, color, _w) in KINDS.items() if kind in report.get("kinds", KINDS))
     items = []
     for p in report["paragraphs"]:
         for m in p["marks"]:
@@ -530,13 +538,18 @@ def _free_path(path: str) -> str:
     raise PermissionError(f"Nu pot salva {path}: fișierul este deschis în alt program.")
 
 
-def check_file(src_path: str) -> dict:
-    """Verifică un .docx și salvează lângă el <nume>_Verificare.html și .docx."""
-    from .pipeline import open_docx   # pipeline importă tot pachetul; aici doar la nevoie
+def check_file(src_path: str, kinds=None, out_dir: str = "") -> dict:
+    """Verifică un document și salvează <nume>_Verificare.html și .docx lângă
+    el sau în out_dir (folderul pentru rezultate din Setări)."""
+    from .readers import open_document
 
-    doc = open_docx(src_path)
-    report = find_mistakes(doc)
-    base = os.path.splitext(src_path)[0]
+    doc = open_document(src_path)
+    report = find_mistakes(doc, kinds)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+        base = os.path.join(out_dir, os.path.splitext(os.path.basename(src_path))[0])
+    else:
+        base = os.path.splitext(src_path)[0]
     title = os.path.basename(src_path)
     html_path = _free_path(base + "_Verificare.html")
     with open(html_path, "w", encoding="utf-8") as f:
@@ -546,3 +559,40 @@ def check_file(src_path: str) -> dict:
     doc.save(docx_path)
     report["html_path"], report["docx_path"] = html_path, docx_path
     return report
+
+
+def write_batch_summary(results, folder: str) -> str:
+    """Pagina comună pentru mai multe documente verificate: câte semne are
+    fiecare, cu legături spre raportul lui. results: [(cale, raport sau mesaj de eroare)]."""
+    rows = []
+    for path, report in results:
+        name = html.escape(os.path.basename(path))
+        if isinstance(report, dict):
+            counts = ", ".join(f"{KINDS[k][0].lower()}: {n}"
+                               for k, n in report["counts"].items() if n) or "nimic marcat"
+            link = html.escape(os.path.basename(report["html_path"]))
+            rows.append(f'<li><a href="{link}">{name}</a>: {report["total"]} locuri '
+                        f'<span class="muted">({html.escape(counts)})</span></li>')
+        else:
+            rows.append(f'<li>{name}: <span class="err">{html.escape(str(report))}</span></li>')
+    page = f"""<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificare: {len(results)} documente</title>
+<style>{_CSS} .err {{ color: {KINDS["ai"][1]}; }}</style>
+</head>
+<body>
+<header>
+  <h1>Verificare: {len(results)} documente</h1>
+  <p class="muted">DocxClean MD {__version__}. {html.escape(NOT_PLAGIARISM_NOTE)}</p>
+</header>
+<section class="list"><ol>{"".join(rows)}</ol></section>
+</body>
+</html>
+"""
+    path = _free_path(os.path.join(folder, "Verificare_rezumat.html"))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(page)
+    return path
