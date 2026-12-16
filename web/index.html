@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DocxClean MD: curățare .docx pe telefon</title>
+  <meta name="description" content="Curăță documentele Word de urmele AI și le aduce la standardul academic din Republica Moldova, direct în browser. Fișierul nu pleacă de pe telefon.">
+  <meta name="theme-color" content="#f6f7f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161917" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <h1>DocxClean MD</h1>
+    <p class="muted">Curăță documentul .docx și îl aduce la standardul RM. Fișierul rămâne pe telefon.</p>
+  </header>
+
+  <main>
+    <p id="engine" class="engine" role="status">Se pregătește...</p>
+
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple>
+      <span class="drop-title" id="drop-title">Alege documentele .docx</span>
+      <span class="muted small">sau trage-le aici</span>
+    </label>
+
+    <ul id="files" class="files" aria-live="polite"></ul>
+
+    <div class="field">
+      <label for="preset">Margini pagină</label>
+      <select id="preset">
+        <option value="ctf">Colegiul Tehnic Feroviar (30/10/20/20)</option>
+        <option value="universal">Universal (25/15/20/20)</option>
+        <option value="usm">USM/CNAA (30/15/25/25)</option>
+      </select>
+    </div>
+
+    <details class="advanced">
+      <summary>Setări avansate</summary>
+      <label class="check"><input type="checkbox" id="opt-ai" checked> Curăță urmele AI și XML</label>
+      <label class="check"><input type="checkbox" id="opt-deep" checked> Șterge și textul invizibil/ascuns și reviziile</label>
+      <label class="check"><input type="checkbox" id="opt-rm" checked> Aplică standardul academic RM</label>
+      <label class="check"><input type="checkbox" id="opt-toc" checked> Inserează cuprins automat</label>
+      <div class="field">
+        <label for="header">Text în antetul paginii</label>
+        <input type="text" id="header" placeholder="Gol = păstrează antetul existent">
+      </div>
+    </details>
+
+    <button type="button" id="clean" class="primary" disabled>Curăță documentul</button>
+    <button type="button" id="scan" class="secondary" disabled>Scanează urme AI</button>
+
+    <section id="progress" class="progress" hidden>
+      <p id="progress-label">Se procesează...</p>
+      <progress id="progress-bar" max="1" value="0"></progress>
+    </section>
+
+    <section id="result" class="result" aria-live="polite"></section>
+  </main>
+
+  <footer class="muted small">
+    Procesarea rulează local în browser (Python prin Pyodide). Exportul PDF există doar în versiunea pentru PC, care folosește Word.
+  </footer>
+</body>
+</html>

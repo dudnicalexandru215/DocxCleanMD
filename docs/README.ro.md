@@ -75,6 +75,26 @@ DocxClean MD” în meniul clic dreapta pe fișierele .docx. CI-ul construiește
 același instalator la fiecare push (artefactul `DocxCleanMD-setup` din
 pagina run-ului din GitHub Actions).
 
+### Versiunea pentru telefon (browser)
+
+Folderul `web/` conține o pagină care rulează același cod Python direct în
+browser, prin [Pyodide](https://pyodide.org). Documentul nu se trimite
+nicăieri: se procesează pe telefon. După prima deschidere pagina merge și
+fără internet și se poate adăuga pe ecranul principal („Adaugă pe ecranul
+de pornire”). Față de PC lipsesc exportul PDF (are nevoie de Word) și
+generatorul foii de titlu.
+
+```
+python web/build_site.py
+python web/serve.py
+```
+
+Prima comandă pune în `web/_site` pagina, Pyodide 314.0.8 și modulele din
+`docxclean/` (fără `gui.py` și `pdf_export.py`). A doua o deschide la
+http://127.0.0.1:8000. Pentru telefon, conținutul lui `web/_site` se pune
+pe orice hosting static cu HTTPS (GitHub Pages, Netlify). CI-ul îl
+construiește la fiecare push (artefactul `DocxCleanMD-web`).
+
 ## Utilizare
 
 1. Trageți unul sau mai multe fișiere `.docx` în fereastră, apăsați zona de

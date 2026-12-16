@@ -1,0 +1,107 @@
+"""Construiește site-ul static pentru telefon în web/_site.
+
+Rulare:  python web/build_site.py   (are nevoie de Pillow și pip, din requirements-dev.txt)
+Apoi, pentru probă locală:  python -m http.server -d web/_site 8000
+"""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+from PIL import Image
+
+WEB = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(WEB)
+SITE = os.path.join(WEB, "_site")
+PYTHON_DOCX = "python-docx==1.2.0"
+# Pyodide se găzduiește lângă pagină, nu de pe CDN: merge offline, de pe o
+# singură origine, și versiunea nu se schimbă sub picioarele aplicației.
+# La actualizare: schimbă versiunea aici și în worker.js / app.js.
+PYODIDE_VERSION = "314.0.8"
+PYODIDE_CDN = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE_VERSION}/full/"
+PYODIDE_CORE = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip",
+                "pyodide-lock.json"]
+PYODIDE_PACKAGES = ["lxml", "typing-extensions", "micropip"]
+DOWNLOAD_CACHE = os.path.join(WEB, ".cache", f"pyodide-{PYODIDE_VERSION}")
+STATIC = ["index.html", "style.css", "app.js", "worker.js", "manifest.webmanifest"]
+# module care au nevoie de Tk sau de Windows: nu au sens în browser
+SKIP_MODULES = {"gui.py", "pdf_export.py"}
+
+
+def _download(name: str, sha256: str = "") -> str:
+    """Descarcă un fișier Pyodide în cache-ul local (o singură dată) și verifică
+    sha256 când lockfile-ul îl dă."""
+    os.makedirs(DOWNLOAD_CACHE, exist_ok=True)
+    path = os.path.join(DOWNLOAD_CACHE, name)
+    if not os.path.isfile(path):
+        with urllib.request.urlopen(PYODIDE_CDN + name, timeout=120) as res, \
+                open(path + ".part", "wb") as out:
+            shutil.copyfileobj(res, out)
+        os.replace(path + ".part", path)
+    if sha256:
+        with open(path, "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() != sha256:
+                os.remove(path)
+                raise SystemExit(f"sha256 greșit pentru {name}; fișierul a fost șters")
+    return path
+
+
+def copy_pyodide(dest: str):
+    os.makedirs(dest)
+    for name in PYODIDE_CORE:
+        shutil.copy(_download(name), dest)
+    with open(os.path.join(dest, "pyodide-lock.json"), encoding="utf-8") as f:
+        lock = json.load(f)["packages"]
+    todo, done = list(PYODIDE_PACKAGES), set()
+    while todo:
+        pkg = todo.pop()
+        if pkg in done:
+            continue
+        done.add(pkg)
+        info = lock[pkg]
+        shutil.copy(_download(info["file_name"], info.get("sha256", "")), dest)
+        todo.extend(info.get("depends", []))
+
+
+def main():
+    shutil.rmtree(SITE, ignore_errors=True)
+    os.makedirs(os.path.join(SITE, "py", "docxclean"))
+    for name in STATIC:
+        shutil.copy(os.path.join(WEB, name), SITE)
+    copy_pyodide(os.path.join(SITE, "pyodide"))
+
+
+    icon = Image.open(os.path.join(ROOT, "assets", "icon.png")).convert("RGBA")
+    for size in (192, 512):
+        icon.resize((size, size), Image.LANCZOS).save(os.path.join(SITE, f"icon-{size}.png"))
+
+    modules = sorted(n for n in os.listdir(os.path.join(ROOT, "docxclean"))
+                     if n.endswith(".py") and n not in SKIP_MODULES)
+    for name in modules:
+        shutil.copy(os.path.join(ROOT, "docxclean", name), os.path.join(SITE, "py", "docxclean"))
+
+    subprocess.run([sys.executable, "-m", "pip", "download", "--no-deps", "--only-binary=:all:",
+                    "-q", "-d", os.path.join(SITE, "py"), PYTHON_DOCX], check=True)
+    wheel = next(n for n in os.listdir(os.path.join(SITE, "py")) if n.endswith(".whl"))
+
+    with open(os.path.join(SITE, "py", "files.json"), "w", encoding="utf-8") as f:
+        json.dump({"modules": modules, "wheel": wheel}, f)
+    # sw.js la urmă: are nevoie de lista completă a fișierelor; cache nou la
+    # fiecare build, ca telefonul să ia versiunea nouă
+    files = ["./"] + sorted(
+        os.path.relpath(os.path.join(d, n), SITE).replace(os.sep, "/")
+        for d, _dirs, names in os.walk(SITE) for n in names)
+    build_id = os.environ.get("GITHUB_SHA", "")[:8] or time.strftime("%Y%m%d%H%M%S")
+    with open(os.path.join(WEB, "sw.js"), encoding="utf-8") as f:
+        sw = f.read().replace("__BUILD__", build_id).replace("__FILES__", json.dumps(files))
+    with open(os.path.join(SITE, "sw.js"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(sw)
+    print(f"site: {SITE} ({len(modules)} module, {wheel}, cache {build_id})")
+
+
+if __name__ == "__main__":
+    main()

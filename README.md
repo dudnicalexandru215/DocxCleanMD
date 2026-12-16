@@ -161,6 +161,14 @@ dreapta pe .docx. CI-ul îl construiește la fiecare push (artefactul
 `Output\` conțin artefacte generate și nu se versionează — executabilele
 publicate se pun în **GitHub Releases**, nu în repo.
 
+## Versiunea pentru telefon
+
+`web/` rulează aceleași module în browser prin Pyodide; fișierul nu pleacă
+de pe telefon și pagina merge offline după prima deschidere.
+`python web/build_site.py` construiește `web/_site` (pentru orice hosting
+static cu HTTPS), `python web/serve.py` o deschide local. Fără export PDF și
+fără generatorul foii de titlu. Detalii în [docs/README.ro.md](docs/README.ro.md).
+
 ## Structura proiectului
 
 ```
@@ -176,6 +184,9 @@ docxclean\pipeline.py           procesarea unui fișier, salvarea *_Curat.docx
 docxclean\gui.py                interfața grafică
 docxclean\compliance.py         lista „De verificat manual”
 docxclean\pdf_export.py         export PDF prin Word (COM din PowerShell)
+docxclean\web_api.py            intrarea pentru versiunea web (Pyodide)
+docxclean\summary.py            lista „Ce s-a schimbat” (PC și web)
+web\                            pagina pentru telefon, build_site.py, serve.py
 pyproject.toml                  configurare ruff și pytest
 build.bat                       build PyInstaller (onefile)
 DocxCleanMD.spec                specificația PyInstaller

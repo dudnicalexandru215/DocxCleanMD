@@ -43,3 +43,7 @@ Thumbs.db
 desktop.ini
 *.log
 *.tmp
+
+# --- Site-ul web generat (python web/build_site.py) ---
+web/_site/
+web/.cache/

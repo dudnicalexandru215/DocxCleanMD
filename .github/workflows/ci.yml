@@ -66,3 +66,22 @@ jobs:
           name: DocxCleanMD-setup
           path: Output/*.exe
           retention-days: 14
+
+  web:
+    # site-ul pentru telefon (web/); artefactul DocxCleanMD-web se poate pune pe orice hosting static
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build site
+        run: |
+          pip install pillow
+          python web/build_site.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DocxCleanMD-web
+          path: web/_site
+          retention-days: 14
