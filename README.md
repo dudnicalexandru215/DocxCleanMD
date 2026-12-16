@@ -2,7 +2,7 @@
 
 **Română** · [Русский](docs/README.ru.md) · Documentație completă: [RO](docs/README.ro.md) · [RU](docs/README.ru.md)
 
-Curățare și standardizare documente Word (.docx) generate cu AI sau python-docx,
+Curățare și standardizare documente Word generate cu AI sau python-docx,
 după standardul academic din Republica Moldova.
 
 ![Fereastra principală DocxClean MD](docs/images/main-window.png)
@@ -11,12 +11,17 @@ după standardul academic din Republica Moldova.
 
 - Curățare „AI slop” & XML (culori, umbrire, markdown, caractere invizibile)
 - **Scanare AI fără modificări** (butonul „Scanează urme AI”) + curățare profundă
-  a invizibilelor/ascunselor (comutatorul „Șterge și textul invizibil/ascuns și
-  reviziile” din „Setări avansate”)
+  a invizibilelor/ascunselor (comutatorul „Șterge și textul invizibil sau ascuns
+  și reviziile” din „Setări”, fila Curățare)
+- Două moduri cu un buton principal fiecare: **Curățare** și **Verificare**
+  (Mistake-Finder)
+- Pe lângă .docx citește .txt și .md (titluri, liste, **bold** din Markdown) și,
+  prin Word sau LibreOffice, .doc, .odt, .rtf
 - Standard academic RM: A4, Times New Roman 12 pt, interlat 1.5, alineat 1.25 cm,
   titluri H1/H2/H3 numerotate (fără „Capitol/Subcapitol”), TOC automat,
   numerotare pagini jos/centru (pagina de titlu fără număr), cod Courier New 10 pt,
-  limba ro-RO, bibliografie cu indent suspendat
+  limba ro-RO, bibliografie cu indent suspendat; fontul, mărimile, interlinia,
+  alineatul și marginile se pot schimba într-un profil propriu
 - ş ţ cu sedilă devin ș ț cu virgulă în tot documentul
 - **Export PDF** prin Microsoft Word, cu cuprinsul actualizat
 - Lista **„De verificat manual”**: figuri fără legendă, tabele fără titlu,
@@ -25,8 +30,10 @@ după standardul academic din Republica Moldova.
   culori (HTML) și o copie .docx cu comentarii, fără să schimbe originalul
 - Un folder întreg tras în fereastră; verificarea versiunii noi la pornire
 - **Generator foaie de titlu** (butonul „Foaia de titlu”, cu previzualizare)
-- Mai multe documente deodată, progres pe pași cu anulare, lista „ce s-a
-  schimbat” după curățare, temă luminoasă/întunecată; detalii în
+- Mai multe documente deodată (și la verificare, cu o pagină-rezumat), progres
+  pe pași cu anulare, lista „ce s-a schimbat” după curățare, folder și sufix
+  ales pentru rezultate, temă luminoasă sau întunecată, 4 culori de accent,
+  mărimea interfeței 100/125/150%; detalii în
   [docs/README.ro.md](docs/README.ro.md#utilizare)
 
 ## Detectare și curățare AI: invizibile și ascunse
@@ -103,6 +110,16 @@ atinse), comentariile (doar raportate).
 Test dedicat: `tests\testeaza_ai_detect.py` (generează un document cu toate
 cazurile de mai sus, scanează, curăță profund și clasic, verifică rezultatul).
 
+## Profiluri de formatare
+
+Formatarea academică se ia din profilul ales în „Setări”, fila Formatare:
+font, mărimea textului, a titlurilor și a tabelelor, interlinia, alineatul
+și marginile. Profilurile incluse (tabelul de mai jos, toate cu Times New
+Roman 12, interlinie 1.5, alineat 1.25 cm) nu se schimbă; „Fă o copie”
+creează unul propriu, care se poate modifica, de exemplu Arial 14 cu
+interlinie 1.0. Valorile în afara limitelor (font 8–20 pt, interlinie 1–3,
+margini 5–50 mm) nu se acceptă.
+
 ## Preseturi de margini (A4)
 
 Ordinea valorilor: stânga / dreapta / sus / jos, în milimetri.
@@ -115,8 +132,8 @@ Ordinea valorilor: stânga / dreapta / sus / jos, în milimetri.
 
 Sursa presetului implicit „Colegiul Tehnic Feroviar”: **«Model Raport proiect»,
 IP Colegiul Tehnic Feroviar din Bălți** (marginea stângă 30 mm, de sus 20 mm,
-de jos 20 mm, de dreapta 10 mm). Presetul selectat se salvează în fișierul JSON
-de setări și se restaurează la următoarea pornire.
+de jos 20 mm, de dreapta 10 mm). Profilul ales se salvează în setări și se
+restaurează la următoarea pornire.
 
 ## Foaia de titlu
 
@@ -126,18 +143,25 @@ pagina de titlu nu se numerotează (`different_first_page`). Dacă documentul
 conține deja o foaie de titlu („Ministerul Educației…” / „IP Colegiul…”),
 aplicația cere confirmare înainte de înlocuire.
 
-Câmpurile completate ultima dată (cu excepția „Nota”) se salvează în configul JSON.
+Câmpurile completate ultima dată (cu excepția „Nota”) se salvează în setări și
+se pot schimba și în „Setări”, fila Foaia de titlu.
 „Instituția”, „Tipul lucrării”, „Subtitlu”, „Orașul” și „Anul” au valori
 implicite pentru Colegiul Tehnic Feroviar și se pot schimba; formularul
 arată previzualizarea paginii înainte de inserare.
 
-## Setări (config JSON)
+## Setări
 
-Fișier: `docxclean_settings.json` — lângă exe/script, altfel în
-`%APPDATA%\DocxCleanMD\`. Chei: `margin_preset` („ctf” / „universal” / „usm”),
-`header_text`, `deep_ai` (curățare profundă AI on/off), `appearance`
-(`system` / `light` / `dark`) și `title` (instituția, tipul lucrării, tema,
-efectuat, grupa etc.).
+Butonul „Setări” (sau Ctrl+,) deschide fereastra cu file: Aspect (tema,
+culoarea de accent, mărimea 100/125/150%), Curățare (ce face butonul
+principal, textul din antet), Formatare (profilul), Fișiere (folderul și
+sufixul rezultatului), Verificare (ce marchează Mistake-Finder), Foaia de
+titlu (valorile implicite) și General (actualizări, export/import,
+resetare). Schimbările se salvează imediat.
+
+Fișier: `docxclean_settings.json`, lângă exe/script, altfel în
+`%APPDATA%\DocxCleanMD\`. Are câmpul `version`; setările vechi (1.2.0 și
+mai devreme, fără `version`) se mută automat în forma nouă la prima pornire,
+iar valorile stricate devin cele implicite.
 
 Fișierul de setări este **local și nu se versionează** (conține datele
 completate de utilizator pe foaia de titlu) — este în `.gitignore`. Modelul
@@ -178,7 +202,7 @@ foaia de titlu, fără export PDF. Aplicația Android (`mobile/`, Capacitor)
 
 ```
 main.py                         punctul de intrare (pornește interfața)
-docxclean\config.py             constante, preseturi de margini, setări JSON, jurnal
+docxclean\config.py             constante, preseturi de margini, fișierul de setări, jurnal
 docxclean\xml_utils.py          utilitare OOXML: rPr/pPr, metadate, stiluri, watermark-uri
 docxclean\text_clean.py         curățarea textului: invizibile Unicode, markdown, ghilimele
 docxclean\ai_traces.py          scanarea urmelor AI și pașii curățării profunde
@@ -186,7 +210,16 @@ docxclean\ai_clean.py           pasul 1: curățare AI slop și XML
 docxclean\rm_standard.py        pasul 2: standardul academic RM
 docxclean\title_page.py         generatorul foii de titlu
 docxclean\pipeline.py           procesarea unui fișier, salvarea *_Curat.docx
-docxclean\gui.py                interfața grafică
+docxclean\gui.py                punctul de intrare al interfeței (main)
+docxclean\ui\theme.py           culori, fonturi, scara textului, butoane
+docxclean\ui\main_window.py     fereastra principală (Curățare / Verificare)
+docxclean\ui\settings_window.py fereastra „Setări” (7 file)
+docxclean\ui\dialogs.py         raportul AI și formularul foii de titlu
+docxclean\settings.py           settings.json cu versiune și migrarea setărilor vechi
+docxclean\profiles.py           profilurile de formatare (font, mărimi, margini)
+docxclean\readers.py            citirea .txt/.md și conversia .doc/.odt/.rtf
+docxclean\batch.py              procesarea mai multor documente, comună modurilor
+assets\fonts\                   IBM Plex Sans (licență OFL) pentru interfață
 docxclean\compliance.py         lista „De verificat manual”
 docxclean\pdf_export.py         export PDF prin Word (COM din PowerShell)
 docxclean\mistake_finder.py     Mistake-Finder: raport HTML și copie .docx cu comentarii

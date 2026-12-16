@@ -12,7 +12,7 @@ python-docx, după standardul academic din Republica Moldova.
 - Curățare „AI slop” & XML (culori, umbrire, markdown, caractere invizibile);
 - **Scanare AI fără modificări** (butonul „Scanează urme AI”) + curățare
   profundă a invizibilelor/ascunselor (comutatorul „Șterge și textul
-  invizibil/ascuns și reviziile” din „Setări avansate”);
+  invizibil sau ascuns și reviziile” din „Setări”, fila Curățare);
 - Standard academic RM: A4, Times New Roman 12 pt, interlat 1.5, alineat
   1.25 cm, titluri H1/H2/H3 numerotate (fără „Capitol/Subcapitol”), TOC
   automat, numerotare pagini jos/centru (pagina de titlu fără număr), cod
@@ -20,7 +20,7 @@ python-docx, după standardul academic din Republica Moldova.
 - Diacritice corecte: ş ţ cu sedilă devin ș ț cu virgulă în tot documentul
   (textul marcat ca turcă rămâne neatins);
 - **Export PDF** prin Microsoft Word, cu cuprinsul și paginile actualizate
-  (opțiunea apare în „Setări avansate” doar dacă Word e instalat);
+  (opțiunea din „Setări”, fila Curățare, merge doar dacă Word e instalat);
 - Lista **„De verificat manual”** după curățare: figuri fără legendă, tabele
   fără titlu, surse din bibliografie necitate, trimiteri [N] fără sursă,
   titluri care sar un nivel, secțiuni goale, lipsa Introducerii/Concluziilor;
@@ -119,15 +119,17 @@ construiește la fiecare push (artefactul `DocxCleanMD-web`).
 
 ## Utilizare
 
-1. Trageți unul sau mai multe fișiere `.docx` în fereastră, apăsați zona de
-   selectare sau Ctrl+O. Fișierele apar într-o listă, fiecare cu starea lui.
-2. Alegeți presetul de margini. Comutatoarele (curățare AI, curățare
-   profundă, standard RM, cuprins automat), textul din antet și tema
-   interfeței (luminoasă, întunecată sau ca sistemul) sunt în „Setări avansate”.
+1. Alegeți modul: „Curățare” (documentul se curăță și se formatează) sau
+   „Verificare” (Mistake-Finder marchează greșelile, documentul rămâne neschimbat).
+2. Trageți în fereastră fișiere sau un folder, apăsați „Alege fișiere” /
+   „Alege un folder” sau Ctrl+O. Se acceptă .docx, .doc, .odt, .rtf, .txt și
+   .md; .doc, .odt și .rtf se deschid prin Word sau LibreOffice.
+   Deasupra butonului principal se vede ce se va face (profilul, tipurile
+   marcate); „Schimbă” deschide fila potrivită din „Setări”.
 3. Pentru verificare fără modificări apăsați „Scanează urme AI”. Fereastra
    raportului arată nivelul de risc (scăzut, mediu, ridicat), iar raportul
    complet se deschide la cerere și se poate copia sau salva ca .txt.
-4. Apăsați „Curăță documentul” sau Enter. În timpul procesării se vede pasul
+4. Apăsați „Curăță documentele” sau Enter. În timpul procesării se vede pasul
    curent, iar „Anulează” oprește procesarea după pasul în curs.
    **Fișierul original nu se modifică**: lângă el se creează `<nume>_Curat.docx`.
 5. După curățare apare lista „ce s-a schimbat” (caractere invizibile
@@ -140,8 +142,8 @@ construiește la fiecare push (artefactul `DocxCleanMD-web`).
 
 ✅ **Aveți voie:**
 
-- să schimbați presetul de margini, comutatoarele de curățare și textul de
-  antet (header);
+- să schimbați profilul de formatare (sau să faceți unul propriu),
+  comutatoarele de curățare, textul de antet, folderul pentru rezultate;
 - să completați câmpurile foii de titlu — se salvează doar local;
 - să editați liber documentul primit `*_Curat.docx`;
 - să ștergeți `docxclean_settings.json` — aplicația îl recreează
@@ -206,7 +208,17 @@ nu se compară cu internetul sau cu alte lucrări.
 Se poate trage în fereastră și un folder întreg: se iau toate .docx din
 el și din subfoldere. La pornire programul verifică pe GitHub Releases
 dacă există o versiune nouă (o cerere, fără date despre utilizator);
-se oprește din „Setări avansate”.
+se oprește din „Setări”, fila General.
+
+## Profiluri de formatare
+
+Formatarea academică se ia din profilul ales în „Setări”, fila Formatare:
+font, mărimea textului, a titlurilor și a tabelelor, interlinia, alineatul
+și marginile. Profilurile incluse (tabelul de mai jos, toate cu Times New
+Roman 12, interlinie 1.5, alineat 1.25 cm) nu se schimbă; „Fă o copie”
+creează unul propriu, care se poate modifica, de exemplu Arial 14 cu
+interlinie 1.0. Valorile în afara limitelor (font 8–20 pt, interlinie 1–3,
+margini 5–50 mm) nu se acceptă.
 
 ## Preseturi de margini (A4)
 
@@ -218,8 +230,7 @@ Ordinea valorilor: stânga / dreapta / sus / jos, în milimetri.
 | Universal (25/15/20/20) | 25 mm | 15 mm | 20 mm | 20 mm |
 | USM/CNAA (30/15/25/25) | 30 mm | 15 mm | 25 mm | 25 mm |
 
-Presetul selectat se salvează în JSON și se restaurează la următoarea
-pornire.
+Profilul ales se salvează în setări și se restaurează la următoarea pornire.
 
 ## Foaia de titlu
 
@@ -233,15 +244,21 @@ salvează în setările locale. Câmpurile „Instituția”, „Tipul lucrării
 Feroviar și se pot schimba pentru alte instituții. În dreapta formularului
 se vede previzualizarea paginii înainte de inserare.
 
-## Setări (config JSON)
+## Setări
 
-Fișier: `docxclean_settings.json` — lângă exe/script, altfel în
-`%APPDATA%\DocxCleanMD\`. Chei: `margin_preset` („ctf” / „universal” /
-„usm”), `header_text`, `deep_ai` (curățare profundă AI on/off) și `title`
-(instituția, tipul lucrării, tema, efectuat, grupa etc.), `appearance`
-(`system` / `light` / `dark`). Fișierul
-este local și **nu se versionează** (vezi mai sus); modelul fără date
-personale este `docxclean_settings.example.json`.
+Butonul „Setări” (sau Ctrl+,) deschide fereastra cu file: Aspect (tema,
+culoarea de accent, mărimea 100/125/150%), Curățare (ce face butonul
+principal, textul din antet), Formatare (profilul), Fișiere (folderul și
+sufixul rezultatului), Verificare (ce marchează Mistake-Finder), Foaia de
+titlu (valorile implicite) și General (actualizări, export/import,
+resetare). Schimbările se salvează imediat.
+
+Fișier: `docxclean_settings.json`, lângă exe/script, altfel în
+`%APPDATA%\DocxCleanMD\`. Are câmpul `version`; setările vechi (1.2.0 și
+mai devreme, fără `version`) se mută automat în forma nouă la prima pornire,
+iar valorile stricate devin cele implicite.
+Fișierul este local și **nu se versionează**; modelul fără date personale
+este `docxclean_settings.example.json`.
 
 ## Structura proiectului
 
@@ -255,7 +272,16 @@ docxclean\ai_clean.py           pasul 1: curățare AI slop și XML
 docxclean\rm_standard.py        pasul 2: standardul academic RM
 docxclean\title_page.py         generatorul foii de titlu
 docxclean\pipeline.py           procesarea unui fișier, salvarea *_Curat.docx
-docxclean\gui.py                interfața grafică
+docxclean\gui.py                punctul de intrare al interfeței (main)
+docxclean\ui\theme.py           culori, fonturi, scara textului, butoane
+docxclean\ui\main_window.py     fereastra principală (Curățare / Verificare)
+docxclean\ui\settings_window.py fereastra „Setări” (7 file)
+docxclean\ui\dialogs.py         raportul AI și formularul foii de titlu
+docxclean\settings.py           settings.json cu versiune și migrarea setărilor vechi
+docxclean\profiles.py           profilurile de formatare (font, mărimi, margini)
+docxclean\readers.py            citirea .txt/.md și conversia .doc/.odt/.rtf
+docxclean\batch.py              procesarea mai multor documente, comună modurilor
+assets\fonts\                   IBM Plex Sans (licență OFL) pentru interfață
 pyproject.toml                  configurare ruff și pytest
 build.bat                       build PyInstaller (onefile)
 DocxCleanMD.spec                specificația PyInstaller
