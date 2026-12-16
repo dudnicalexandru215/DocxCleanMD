@@ -8,6 +8,11 @@ Word e pornit prin PowerShell (COM), nu prin pywin32: nu adaugă o dependență
 și nici module ascunse pentru PyInstaller. Căile se transmit prin variabile de
 mediu, nu în textul comenzii, ca un nume de fișier cu ghilimele să nu poată
 schimba scriptul.
+
+Se actualizează doar cuprinsul; numerele de pagină (PAGE) Word le calculează
+oricum la export. Nu se apelează Fields.Update() pe tot documentul: câmpuri ca
+INCLUDETEXT, INCLUDEPICTURE sau LINK ar încărca fișiere și adrese din document
+(inclusiv de pe un server din rețea, care poate afla hash-ul parolei Windows).
 """
 
 import os
@@ -25,8 +30,9 @@ $word = New-Object -ComObject Word.Application
 try {
     $word.Visible = $false
     $word.DisplayAlerts = 0
+    # macrocomenzile documentului nu rulează (msoAutomationSecurityForceDisable)
+    $word.AutomationSecurity = 3
     $doc = $word.Documents.Open($env:DCX_SRC, $false, $false, $false)
-    $doc.Fields.Update() | Out-Null
     foreach ($toc in $doc.TablesOfContents) { $toc.Update() | Out-Null }
     $doc.Repaginate()
     foreach ($toc in $doc.TablesOfContents) { $toc.UpdatePageNumbers() | Out-Null }
