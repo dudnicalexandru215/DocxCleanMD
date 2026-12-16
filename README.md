@@ -167,7 +167,9 @@ publicate se pun în **GitHub Releases**, nu în repo.
 de pe telefon și pagina merge offline după prima deschidere.
 `python web/build_site.py` construiește `web/_site` (pentru orice hosting
 static cu HTTPS), `python web/serve.py` o deschide local. Fără export PDF și
-fără generatorul foii de titlu. Detalii în [docs/README.ro.md](docs/README.ro.md).
+fără generatorul foii de titlu. Aplicația Android (`mobile/`, Capacitor)
+împachetează aceeași pagină; CI-ul construiește APK-ul (artefactul
+`DocxCleanMD-android`). Detalii în [docs/README.ro.md](docs/README.ro.md).
 
 ## Structura proiectului
 
@@ -187,6 +189,7 @@ docxclean\pdf_export.py         export PDF prin Word (COM din PowerShell)
 docxclean\web_api.py            intrarea pentru versiunea web (Pyodide)
 docxclean\summary.py            lista „Ce s-a schimbat” (PC și web)
 web\                            pagina pentru telefon, build_site.py, serve.py
+mobile\                         aplicația Android (Capacitor) peste web\
 pyproject.toml                  configurare ruff și pytest
 build.bat                       build PyInstaller (onefile)
 DocxCleanMD.spec                specificația PyInstaller

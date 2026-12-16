@@ -45,6 +45,9 @@ body {
   margin: 0 auto;
   max-width: 34rem;
   padding: 16px;
+  /* în aplicația Android pagina ocupă tot ecranul, sub bara de stare */
+  padding-top: max(16px, env(safe-area-inset-top));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
   background: var(--bg);
   color: var(--text);
   font: 1rem/1.5 var(--font);

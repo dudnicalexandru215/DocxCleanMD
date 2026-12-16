@@ -65,6 +65,27 @@ DocxClean MD» в меню правой кнопки на файлах .docx. CI
 установщик при каждом push (артефакт `DocxCleanMD-setup` на странице
 запуска в GitHub Actions).
 
+### Приложение для Android
+
+Папка `mobile/` упаковывает ту же страницу в приложение Android через
+[Capacitor](https://capacitorjs.com) 9 (Android 8.0 и новее). Всё работает
+на телефоне, без интернета. Очищенный документ сохраняется через меню
+«Поделиться» (Файлы, Drive, Telegram и т.д.). CI собирает APK при каждом
+push (артефакт `DocxCleanMD-android`), он ставится из файла с разрешением
+«Установка из этого источника». APK подписан тестовым ключом, для Google
+Play он не подходит.
+
+Локальная сборка (Node 24, Android Studio с SDK 37):
+
+```
+cd mobile
+npm ci
+npm run sync
+npx cap open android
+```
+
+`python mobile/make_icons.py` пересоздаёт иконки из `assets/icon.png`.
+
 ### Версия для телефона (браузер)
 
 Папка `web/` содержит страницу, которая запускает тот же код на Python прямо

@@ -75,6 +75,27 @@ DocxClean MD” în meniul clic dreapta pe fișierele .docx. CI-ul construiește
 același instalator la fiecare push (artefactul `DocxCleanMD-setup` din
 pagina run-ului din GitHub Actions).
 
+### Aplicația Android
+
+Folderul `mobile/` împachetează aceeași pagină într-o aplicație Android cu
+[Capacitor](https://capacitorjs.com) 9 (Android 8.0 sau mai nou). Totul
+rulează pe telefon, fără internet. Documentul curățat se salvează prin
+foaia „Trimite” (Fișiere, Drive, Telegram etc.). CI-ul construiește APK-ul
+la fiecare push (artefactul `DocxCleanMD-android`); se instalează din
+fișier, cu „Permite instalarea din această sursă”. APK-ul e semnat cu cheia
+de test, deci nu e pentru Google Play.
+
+Build local (Node 24, Android Studio cu SDK 37):
+
+```
+cd mobile
+npm ci
+npm run sync
+npx cap open android
+```
+
+`python mobile/make_icons.py` reface iconurile din `assets/icon.png`.
+
 ### Versiunea pentru telefon (browser)
 
 Folderul `web/` conține o pagină care rulează același cod Python direct în

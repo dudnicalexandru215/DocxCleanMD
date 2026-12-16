@@ -9,6 +9,10 @@ let nextId = 1;
 let files = [];
 let engineReady = false;
 let busy = false;
+// în aplicația Android (Capacitor) fișierele sunt deja pe telefon și un link
+// <a download> nu funcționează în WebView: salvarea trece prin foaia „Trimite”
+const NATIVE = window.Capacitor?.isNativePlatform?.() === true;
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 const VERDICTS = {
   confirmed_programmatic: ["Risc ridicat", "high"],
@@ -34,7 +38,7 @@ worker.onmessage = (event) => {
   }
   if (msg.type === "ready") {
     engineReady = true;
-    $("engine").textContent = "Gata. Poți lucra și fără internet după prima încărcare.";
+    $("engine").textContent = NATIVE ? "Gata." : "Gata. Poți lucra și fără internet după prima încărcare.";
     $("engine").className = "engine ready";
     refreshButtons();
     return;
@@ -146,15 +150,44 @@ async function cleanAll() {
   refreshButtons();
 }
 
+function toBase64(bytes) {
+  let binary = "";
+  const CHUNK = 0x8000;   // String.fromCharCode are limită de argumente
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
+}
+
+async function shareNative(name, bytes) {
+  const { Filesystem, Share } = window.Capacitor.Plugins;
+  const { uri } = await Filesystem.writeFile({ path: name, data: toBase64(bytes), directory: "CACHE" });
+  await Share.share({ title: name, url: uri, dialogTitle: "Salvează sau trimite documentul" });
+}
+
+function saveButton(msg) {
+  if (!NATIVE) {
+    const link = el("a", `Descarcă ${msg.name}`, "download");
+    link.href = URL.createObjectURL(new Blob([msg.bytes], { type: DOCX_MIME }));
+    link.download = msg.name;
+    return link;
+  }
+  const button = el("button", `Salvează sau trimite ${msg.name}`, "primary");
+  button.type = "button";
+  const bytes = new Uint8Array(msg.bytes);
+  button.addEventListener("click", () => shareNative(msg.name, bytes).catch((err) => {
+    // închiderea foii fără alegere vine tot ca eroare: nu e nimic de arătat
+    if (!/cancel/i.test(String(err?.message))) {
+      console.error(err);
+      button.after(el("p", "Nu am putut salva fișierul. Încearcă din nou.", "err"));
+    }
+  }));
+  return button;
+}
+
 function showCleaned(msg) {
-  const blob = new Blob([msg.bytes], {
-    type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  });
-  const link = el("a", `Descarcă ${msg.name}`, "download");
-  link.href = URL.createObjectURL(blob);
-  link.download = msg.name;
   const section = el("div");
-  section.append(el("h2", msg.name, "ok"), link);
+  section.append(el("h2", msg.name, "ok"), saveButton(msg));
   if (msg.result.changes.length) section.append(el("p", "Ce s-a schimbat:"), list(msg.result.changes));
   else section.append(el("p", "Documentul era deja curat.", "muted"));
   if (msg.result.issues.length) {
@@ -213,6 +246,9 @@ try {
   localStorage.removeItem("docxclean-options");
 }
 
-if ("serviceWorker" in navigator) {
+if (NATIVE) {
+  document.querySelector("footer").textContent =
+    "Documentul se procesează pe telefon și nu se trimite nicăieri. Exportul PDF există doar în versiunea pentru PC.";
+} else if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch((err) => console.warn("fără mod offline:", err));
 }
