@@ -16,8 +16,12 @@ INCLUDETEXT, INCLUDEPICTURE sau LINK ar încărca fișiere și adrese din docume
 """
 
 import os
+import re
 import subprocess
 import sys
+
+from docx import Document
+from docx.oxml.ns import qn
 
 from .config import log
 
@@ -32,6 +36,7 @@ try {
     $word.DisplayAlerts = 0
     # macrocomenzile documentului nu rulează (msoAutomationSecurityForceDisable)
     $word.AutomationSecurity = 3
+    $word.Options.UpdateLinksAtOpen = $false
     $doc = $word.Documents.Open($env:DCX_SRC, $false, $false, $false)
     foreach ($toc in $doc.TablesOfContents) { $toc.Update() | Out-Null }
     $doc.Repaginate()
@@ -44,6 +49,46 @@ try {
     [System.Runtime.InteropServices.Marshal]::ReleaseComObject($word) | Out-Null
 }
 """
+
+
+# câmpuri care încarcă fișiere sau adrese externe la actualizare
+_EXTERNAL_FIELD_RE = re.compile(r"^\s*(INCLUDETEXT|INCLUDEPICTURE|INCLUDE|LINK|DDE|DDEAUTO|IMPORT)\b",
+                                re.IGNORECASE)
+
+
+def _prepare_for_word(docx_path: str) -> int:
+    """Blochează câmpurile externe (w:fldLock) și scoate „actualizează câmpurile
+    la deschidere”, ca Word să nu le evalueze la Open/export. Returnează câte
+    câmpuri au fost blocate."""
+    doc = Document(docx_path)
+    locked = 0
+    roots = [doc.element.body] + [s.header._element for s in doc.sections] \
+        + [s.footer._element for s in doc.sections]
+    for root in roots:
+        for fld in root.iter(qn("w:fldSimple")):
+            if _EXTERNAL_FIELD_RE.match(fld.get(qn("w:instr")) or ""):
+                fld.set(qn("w:fldLock"), "1")
+                locked += 1
+        begin = None
+        for el in root.iter(qn("w:fldChar"), qn("w:instrText")):
+            if el.tag == qn("w:fldChar"):
+                kind = el.get(qn("w:fldCharType"))
+                begin = el if kind == "begin" else (None if kind == "end" else begin)
+            elif begin is not None and _EXTERNAL_FIELD_RE.match(el.text or ""):
+                begin.set(qn("w:fldLock"), "1")
+                locked += 1
+                begin = None
+    update = doc.settings.element.find(qn("w:updateFields"))
+    if update is not None:
+        update.getparent().remove(update)
+    doc.save(docx_path)
+    return locked
+
+
+def _powershell_exe() -> str:
+    """Cale absolută: un powershell.exe pus în folderul curent sau în PATH nu e luat."""
+    root = os.environ.get("SystemRoot", r"C:\Windows")
+    return os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 
 
 def word_available() -> bool:
@@ -65,13 +110,16 @@ def export_pdf(docx_path: str, update_docx: bool = True) -> str:
     ca documentul să nu mai arate textul provizoriu al cuprinsului."""
     if not word_available():
         raise ValueError("Exportul PDF are nevoie de Microsoft Word instalat pe calculator.")
+    locked = _prepare_for_word(docx_path)
+    if locked:
+        log.warning("Export PDF: %d câmpuri externe blocate în %s", locked, docx_path)
     pdf_path = os.path.splitext(docx_path)[0] + ".pdf"
     env = dict(os.environ, DCX_SRC=os.path.abspath(docx_path),
                DCX_PDF=os.path.abspath(pdf_path),
                DCX_SAVE_DOCX="1" if update_docx else "0")
     try:
         proc = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive",
+            [_powershell_exe(), "-NoProfile", "-NonInteractive",
              "-Command", _PS_SCRIPT],
             env=env, capture_output=True, text=True, timeout=PDF_TIMEOUT_S,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
