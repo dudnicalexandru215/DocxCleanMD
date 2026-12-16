@@ -77,19 +77,28 @@ _MATH_ALNUM_MAP = _build_math_alnum_map()
 AI_CITATION_RES = [
     ("oaicite_brackets", re.compile(r"【\s*(?:oaicite|oai[-_ ]?cite|turn\d|contentReference|cite)\b[^】]*】", re.IGNORECASE)),
     ("oaicite_paranteze", re.compile(r"\[\s*oaicite[^\]]*\]", re.IGNORECASE)),
-    ("contentReference", re.compile(r"contentReference\s*\[[^\]]*\]", re.IGNORECASE)),
+    # forma completă din ChatGPT: „:contentReference[oaicite:0]{index=0}”;
+    # parantezele sunt opționale, „[oaicite:0]” poate fi deja tăiat de regula de mai sus
+    ("contentReference", re.compile(r":?contentReference\s*(?:\[[^\]]*\])?(?:\{[^}]*\})?", re.IGNORECASE)),
+    # „citeturn0search1turn0news3”, lipit de text, fără paranteze
+    ("citeturn", re.compile(r"\bcite(?:turn\d+[a-z]+\d+)+", re.IGNORECASE)),
+    ("attached_file", re.compile(r"\[attached_file(?::\d+)?\]", re.IGNORECASE)),
     ("turn_search", re.compile(r"\bturn\d+(?:search|view|fetch|news|images?|open)\d*\b", re.IGNORECASE)),
     ("oaicite_token", re.compile(r"\b(?:oaicite|oai[-_ ]cite|chatgpt[-_]citation|copilot[-_]citation)\b[^\s.,;:()\[\]{}]*", re.IGNORECASE)),
 ]
 
 # Parametri de tracking AI într-un URL scris ca text simplu
-_AI_TRACKING_TOKENS = ("chatgpt", "openai", "copilot", "claude", "gemini", "perplexity")
+_AI_TRACKING_TOKENS = ("chatgpt", "openai", "copilot", "claude", "gemini", "perplexity",
+                       "grok", "deepseek")
+# pe lângă utm_*, unele asistente marchează linkul cu referrer=grok.com / ref=...
+_AI_PARAM_NAMES = r"(?:utm_(?:source|medium|campaign|term|content)|referrer|ref)"
+_AI_TOKENS_RE = "(?:" + "|".join(_AI_TRACKING_TOKENS) + ")"
 _RE_AI_UTM_MID = re.compile(
-    r"([?&])utm_(?:source|medium|campaign|term|content)=[^&\s'\"<>\)]*?"
-    r"(?:chatgpt|openai|copilot|claude|gemini|perplexity)[^&\s'\"<>\)]*&", re.IGNORECASE)
+    r"([?&])" + _AI_PARAM_NAMES + r"=[^&\s'\"<>\)]*?"
+    + _AI_TOKENS_RE + r"[^&\s'\"<>\)]*&", re.IGNORECASE)
 _RE_AI_UTM_END = re.compile(
-    r"[?&]utm_(?:source|medium|campaign|term|content)=[^&\s'\"<>\)]*?"
-    r"(?:chatgpt|openai|copilot|claude|gemini|perplexity)[^&\s'\"<>\)]*", re.IGNORECASE)
+    r"[?&]" + _AI_PARAM_NAMES + r"=[^&\s'\"<>\)]*?"
+    + _AI_TOKENS_RE + r"[^&\s'\"<>\)]*", re.IGNORECASE)
 _RE_OAICITE_PARAM = re.compile(r"([?&])oaicite=[^&\s'\"<>\)]*&|[?&]oaicite=[^&\s'\"<>\)]*")
 
 

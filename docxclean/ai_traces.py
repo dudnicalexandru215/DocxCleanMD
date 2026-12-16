@@ -41,6 +41,29 @@ AI_PHRASE_PATTERNS = [
     ("tranziții furthermore/moreover (EN)", re.compile(r"\bfurthermore\b|\bmoreover\b", re.IGNORECASE)),
 ]
 
+# Resturi din conversația cu asistentul și șabloane necompletate. Spre deosebire
+# de formulele stilistice, arată că textul nu a fost recitit; nu se șterg automat
+# (sunt text vizibil), raportul le arată ca să fie corectate manual.
+CHAT_RESIDUE_PATTERNS = [
+    ("șablon necompletat [Numele]/[Your Name]",
+     re.compile(r"\[(?:your|insert|numele|nume|name|company|compania|data|date)"
+                r"(?:[ _][^\]\n]{0,30})?\]", re.IGNORECASE)),
+    ("marcaj INSERT_/PLACEHOLDER", re.compile(r"\b(?:INSERT|PLACEHOLDER)_[A-Z_]+\b")),
+    ("dată necompletată (2025-xx-xx)", re.compile(r"\b20\d\d-(?:xx|XX)-(?:xx|XX)\b")),
+    ("rând „Subject:” / „Subiect:”", re.compile(r"^\s*(?:subject|subiect)\s*:", re.IGNORECASE)),
+    ("final de răspuns de chat",
+     re.compile(r"\blet me know if\b|\bwould you like me to\b|\bsper (?:că|ca) (?:te|vă|va) ajută\b|"
+                r"\bdacă (?:dorești|doriți|vrei),? (?:pot|vă pot|iti pot|îți pot)\b|"
+                r"\bнадеюсь,? это поможет\b|\bесли нужно,? могу\b", re.IGNORECASE)),
+    ("aprobare de chat la început de frază",
+     re.compile(r"^\s*(?:great question|you'?re absolutely right|absolutely!|certainly!|"
+                r"întrebare excelentă|desigur!|sigur!|отличный вопрос)", re.IGNORECASE)),
+    ("limita cunoștințelor modelului",
+     re.compile(r"\bas of my (?:last|latest) (?:update|knowledge)\b|\bknowledge cutoff\b|"
+                r"\bconform ultimei mele actualizări\b|\bна момент моего последнего обновления\b",
+                re.IGNORECASE)),
+]
+
 AI_CUSTOM_PROP_RE = re.compile(
     r"chatgpt|openai|anthropic|claude|gemini|copilot|perplexity|python[-_ ]docx|"
     r"pandoc|generated[-_ ]?by|\bllm\b|\bai[-_ ]?(tool|generator|generated|source)\b",
@@ -328,7 +351,8 @@ def _is_ai_tracking_param(name: str, value: str) -> bool:
     vl = (value or "").lower()
     if nl in ("oaicite", "ai_source", "ai_referrer", "chatgpt_source"):
         return True
-    return nl.startswith("utm_") and any(tok in vl for tok in _AI_TRACKING_TOKENS)
+    return ((nl.startswith("utm_") or nl in ("referrer", "ref"))
+            and any(tok in vl for tok in _AI_TRACKING_TOKENS))
 
 
 def _strip_ai_tracking_from_url(url: str):
@@ -1193,6 +1217,7 @@ def scan_ai_traces_doc(doc, source_name: str = "") -> dict:
         "unicode_examples": [],
         "hidden_runs": {"total_runs": 0, "chars": 0, "by_reason": {}, "examples": []},
         "ai_citations": {"total": 0, "by_pattern": {}, "examples": []},
+        "chat_residue": {"total": 0, "by_pattern": {}, "examples": []},
         "hyperlink_tracking": {"links": 0, "ai_params": 0, "hosts": []},
         "trailing_whitespace_paragraphs": 0,
         "metadata": {"core_populated": {}, "app": {}, "flags": [],
@@ -1251,6 +1276,15 @@ def scan_ai_traces_doc(doc, source_name: str = "") -> dict:
                     rep["ai_citations"]["total"] += len(matches)
                     if len(rep["ai_citations"]["examples"]) < 10:
                         rep["ai_citations"]["examples"].append(
+                            {"pattern": label, "context": _visible_context(text, matches[0].start())})
+            for label, rx in CHAT_RESIDUE_PATTERNS:
+                matches = list(rx.finditer(text))
+                if matches:
+                    cr = rep["chat_residue"]
+                    cr["by_pattern"][label] = cr["by_pattern"].get(label, 0) + len(matches)
+                    cr["total"] += len(matches)
+                    if len(cr["examples"]) < 10:
+                        cr["examples"].append(
                             {"pattern": label, "context": _visible_context(text, matches[0].start())})
             for label, rx in AI_PHRASE_PATTERNS:
                 n = len(rx.findall(text))
@@ -1497,6 +1531,16 @@ def format_ai_scan_report(rep: dict) -> str:
     lines.append(f"  linkuri cu parametri AI (ex. utm_source=chatgpt.com): {hl['links']} "
                  f"({hl['ai_params']} parametri"
                  + (f", gazde: {', '.join(hl['hosts'])}" if hl["hosts"] else "") + ")")
+    cr = rep.get("chat_residue") or {"total": 0}
+    lines += ["", "=== RESTURI DE CHAT ȘI ȘABLOANE NECOMPLETATE (de corectat manual) ==="]
+    if cr["total"]:
+        for label, n in sorted(cr["by_pattern"].items(), key=lambda kv: -kv[1]):
+            lines.append(f"  {label}: {n}")
+        for ex in cr["examples"]:
+            lines.append(f"    ex. …{ex['context']}…")
+        lines.append("  Curățarea NU le șterge: sunt text vizibil, trebuie recitit și corectat.")
+    else:
+        lines.append("  Nimic găsit.")
     lines += ["", "=== METADATE ȘI AMPRENTE DE GENERATOR ==="]
     for flag in rep["metadata"]["flags"]:
         lines.append(f"  ⚠ {flag}")
