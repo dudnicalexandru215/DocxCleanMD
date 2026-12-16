@@ -202,8 +202,25 @@ Ce caută: caractere invizibile, marcaje de citare și resturi de chat,
 Markdown rămas (`##`, `**`), formule tipice textului generat, ş/ţ cu
 sedilă, cuvinte fără diacritice („si”, „dupa”), spații duble, ghilimele
 drepte, cuvinte repetate, bucăți de text cu alt font, altă culoare sau
-fundal decât restul (semn de copy-paste). Nu este un antiplagiat: textul
-nu se compară cu internetul sau cu alte lucrări.
+fundal decât restul (semn de copy-paste). Verdictul e scris simplu, de
+exemplu „Risc ridicat de text generat, 12 locuri marcate”. La mai multe
+documente se deschide `Verificare_rezumat.html`: un tabel cu verdictul și
+numărul de semne pe tipuri, cele mai riscante sus. Pe lângă formatele de
+la curățare se verifică și .pdf și .pptx (doar textul; amprenta .docx nu
+se verifică pentru ele).
+
+Tot în modul Verificare sunt două comparări, fără internet:
+
+- **Compară lucrările** (cel puțin două documente): fiecare lucrare cu
+  fiecare. Procentul arată cât din lucrarea mai scurtă se regăsește în
+  cealaltă, în secvențe de 6 cuvinte identice (fără majuscule și
+  diacritice). Textul pe care îl au jumătate din lucrări (foaia de titlu,
+  enunțul temei) nu se numără. Rezultatul e `Comparare_grup.html`, cu
+  bucățile comune evidențiate una lângă alta.
+- **Compară două versiuni** (exact două documente): versiunea veche e cea
+  modificată mai demult. Se salvează `<nou>_Comparare.docx` cu diferențele
+  ca revizii Word (inserat / șters), ca la „Revizuire > Comparare”;
+  „Acceptă toate” dă exact versiunea nouă.
 
 Se poate trage în fereastră și un folder întreg: se iau toate .docx din
 el și din subfoldere. La pornire programul verifică pe GitHub Releases
@@ -279,7 +296,8 @@ docxclean\ui\settings_window.py fereastra „Setări” (7 file)
 docxclean\ui\dialogs.py         raportul AI și formularul foii de titlu
 docxclean\settings.py           settings.json cu versiune și migrarea setărilor vechi
 docxclean\profiles.py           profilurile de formatare (font, mărimi, margini)
-docxclean\readers.py            citirea .txt/.md și conversia .doc/.odt/.rtf
+docxclean\readers.py            citirea .txt/.md/.pdf/.pptx și conversia .doc/.odt/.rtf
+docxclean\compare.py            compararea lucrărilor grupei și a două versiuni
 docxclean\batch.py              procesarea mai multor documente, comună modurilor
 assets\fonts\                   IBM Plex Sans (licență OFL) pentru interfață
 pyproject.toml                  configurare ruff și pytest

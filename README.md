@@ -27,7 +27,11 @@ după standardul academic din Republica Moldova.
 - Lista **„De verificat manual”**: figuri fără legendă, tabele fără titlu,
   surse necitate, titluri care sar un nivel, secțiuni goale
 - **Mistake-Finder**: pagina lucrării cu greșelile și urmele AI marcate pe
-  culori (HTML) și o copie .docx cu comentarii, fără să schimbe originalul
+  culori (HTML) și o copie .docx cu comentarii, fără să schimbe originalul;
+  verifică și .pdf și .pptx (doar textul)
+- **Compararea lucrărilor grupei** între ele (procent comun și bucățile
+  comune evidențiate) și a **două versiuni** ale aceleiași lucrări (revizii
+  Word), fără internet
 - Un folder întreg tras în fereastră; verificarea versiunii noi la pornire
 - **Generator foaie de titlu** (butonul „Foaia de titlu”, cu previzualizare)
 - Mai multe documente deodată (și la verificare, cu o pagină-rezumat), progres
@@ -217,7 +221,8 @@ docxclean\ui\settings_window.py fereastra „Setări” (7 file)
 docxclean\ui\dialogs.py         raportul AI și formularul foii de titlu
 docxclean\settings.py           settings.json cu versiune și migrarea setărilor vechi
 docxclean\profiles.py           profilurile de formatare (font, mărimi, margini)
-docxclean\readers.py            citirea .txt/.md și conversia .doc/.odt/.rtf
+docxclean\readers.py            citirea .txt/.md/.pdf/.pptx și conversia .doc/.odt/.rtf
+docxclean\compare.py            compararea lucrărilor grupei și a două versiuni
 docxclean\batch.py              procesarea mai multor documente, comună modurilor
 assets\fonts\                   IBM Plex Sans (licență OFL) pentru interfață
 docxclean\compliance.py         lista „De verificat manual”
