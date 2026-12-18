@@ -49,7 +49,7 @@ const ready = init().catch((err) => {
 
 // funcțiile din docxclean/web_api.py pe care le poate cere pagina
 const API = new Set(["clean", "scan", "check", "title", "title_fields", "profiles",
-  "compare_group", "compare_versions", "review", "review_apply", "style_check"]);
+  "compare_group", "compare_versions", "review", "review_apply", "style_check", "compare_archive"]);
 
 function runPython(name, args) {
   const fn = pyodide.globals.get("web_api")[name];

@@ -365,6 +365,7 @@ function setMode(next) {
   mode = next;
   $("secondary-clean").hidden = mode !== "clean";
   $("secondary-check").hidden = mode !== "check";
+  $("archive").hidden = mode !== "check";
   $("title-panel").hidden = true;
   $("result").replaceChildren();
   updateSummary();
@@ -415,6 +416,7 @@ function refreshButtons() {
   $("title-make").disabled = !idle || n !== 1 || docx !== 1;
   $("group").disabled = !idle || n < 2;
   $("versions").disabled = !idle || n !== 2;
+  $("archive").disabled = !idle || n !== 1;
   $("clear").disabled = busy;
   $("group-compare").disabled = !idle;
   $("student-check").disabled = !idle || !studentHasNew;
@@ -970,6 +972,11 @@ function docRow(doc, outlier) {
   if (doc.result) note.append(`, ${count(doc.result.total, "loc marcat", "locuri marcate")}`);
   body.append(note);
   if (outlier) body.append(el("span", "Stil diferit de celelalte lucrări", "warn small block"));
+  const found = doc.result?.archive;
+  if (found?.matches.length) {
+    body.append(el("span", `În arhivă ${found.total}%, cel mai mult cu ${found.matches[0].name}`,
+      (found.total >= ARCHIVE_HIGH ? "err" : "muted") + " small block"));
+  }
   const side = el("span", undefined, "state");
   if (doc.result) {
     const [title, level] = verdictOf(doc.result.verdict_code);
@@ -1017,6 +1024,8 @@ async function checkStudent() {
       const { result: r } = await request("check", { file: docFile(doc), options: checkOptions() });
       doc.result = { verdict_code: r.verdict_code, verdict: r.verdict, total: r.total, html: r.html,
         style: r.style, out_name: r.out_name };
+      // arhiva fără dosarul studentului: versiunile lui de dinainte nu sunt copiere
+      doc.result.archive = await archiveFor(docFile(doc), doc.studentId);
       await dbPut("docs", doc);
       done += 1;
     } catch (err) {
@@ -1093,6 +1102,49 @@ async function compareWholeGroup() {
 async function deleteStudent(student) {
   for (const d of await dbBy("docs", "student", student.id)) await dbDelete("docs", d.id);
   await dbDelete("students", student.id);
+}
+
+// --- arhiva: lucrarea față de toate lucrările din Grupe, ca la PC (docxclean/archive.py)
+const ARCHIVE_HIGH = 30;        // ca HIGH_SHARE din docxclean/archive.py
+
+async function archiveFor(file, skipStudentId) {
+  const groups = new Map((await dbAll("groups")).map((g) => [g.id, g.name]));
+  const students = new Map((await dbAll("students")).map((s) => [s.id, s]));
+  const docs = (await dbAll("docs")).filter((d) => d.studentId !== skipStudentId);
+  if (!docs.length) return null;
+  const { result } = await request("compare_archive", { files: [file, ...docs.map((d) => docFile(d))] });
+  const nameOf = (d) => {
+    const s = students.get(d.studentId);
+    return [groups.get(s?.groupId), s?.name, d.name].filter(Boolean).join("/");
+  };
+  return { total: result.total, checked: result.checked,
+    matches: result.matches.map((m) => ({ name: nameOf(docs[m.index]), share: m.share })) };
+}
+
+function archiveLines(found) {
+  if (!found.matches.length) return [`Nicio asemănare peste 5% cu cele ${count(found.checked, "lucrare", "lucrări")} din arhivă.`];
+  return [`${found.total}% din lucrare apare în arhivă (${count(found.checked, "lucrare", "lucrări")}).`,
+    ...found.matches.slice(0, 5).map((m) => `${m.share}%: ${m.name}`)];
+}
+
+async function searchArchive() {
+  startBusy();
+  const result = $("result");
+  result.replaceChildren(el("p", "Caut în lucrările din Grupe...", "muted"));
+  try {
+    const found = await archiveFor(files[0], null);
+    if (!found) {
+      result.replaceChildren(el("p", "Arhiva e goală: adaugă lucrări studenților în Grupe.", "muted"));
+    } else {
+      const [head, ...rest] = archiveLines(found);
+      result.replaceChildren(el("h3", head, found.total >= ARCHIVE_HIGH ? "err" : "ok"), list(rest),
+        el("p", "Se compară doar cu lucrările de pe acest telefon, nu cu internetul.", "muted small"));
+      addHistory("compare", [files[0].name], head);
+    }
+  } catch (err) {
+    result.replaceChildren(el("p", err.message, "err"));
+  }
+  endBusy();
 }
 
 // --- Reguli: ce marchează verificarea și expresiile proprii ---
@@ -1231,6 +1283,7 @@ $("title-open").addEventListener("click", () => { $("title-panel").hidden = !$("
 $("title-form").addEventListener("submit", makeTitle);
 $("group").addEventListener("click", compareGroup);
 $("versions").addEventListener("click", compareVersions);
+$("archive").addEventListener("click", searchArchive);
 $("summary-link").addEventListener("click", () => go(mode === "clean" ? "settings" : "rules"));
 
 $("group-form").addEventListener("submit", async (e) => {

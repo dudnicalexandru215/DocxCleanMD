@@ -218,3 +218,39 @@ def test_command_line_actions_are_parsed(tmp_path):
     doc = _doc(tmp_path / "a.docx", ["x"])
     assert parse_args(["--check", doc, "lipsă.docx"]) == ("check", False, False, [doc])
     assert parse_args(["--tray"])[1] is True
+
+
+# --- arhiva lucrărilor ---------------------------------------------------------------
+
+_SHARED = ("Rețelele de calculatoare permit schimbul de date între dispozitive aflate la "
+           "distanță și stau la baza internetului modern folosit de toată lumea astăzi.")
+
+
+def test_archive_finds_last_years_work_but_not_the_students_own(tmp_path):
+    from docxclean import archive
+    root = tmp_path / "DocxClean MD" / "Grupe"
+    own = groups.create_student(str(root), "AA-01", "Ion")
+    other = groups.create_student(str(root), "AA-01", "Ana")
+    old = tmp_path / "DocxClean MD" / "Arhiva"
+    old.mkdir()
+    work = _doc(os.path.join(own, "referat.docx"), [_SHARED, "Concluzia mea proprie despre subiect."])
+    _doc(os.path.join(own, "referat_v1.docx"), [_SHARED])
+    _doc(str(old / "2025_referat.docx"), [_SHARED])
+    _doc(os.path.join(other, "eseu.docx"), ["Un text complet diferit despre altă temă, "
+                                            "scris de altcineva cu alte cuvinte și idei."])
+    summary = archive.archive_summary(work, str(root), skip_folder=own)
+    assert summary["checked"] == 2
+    assert [m["name"] for m in summary["matches"]] == ["Arhiva/2025_referat.docx"]
+    assert summary["total"] >= 50
+    assert archive.summary_lines(summary)[1].endswith("Arhiva/2025_referat.docx")
+
+
+def test_phone_archive_reports_positions_in_the_archive(tmp_path):
+    import json
+
+    from docxclean.web_api import compare_archive
+    work = _doc(tmp_path / "w.docx", [_SHARED])
+    same = _doc(tmp_path / "a.docx", [_SHARED])
+    other = _doc(tmp_path / "b.docx", ["Cu totul alt subiect, alte fraze și alte idei aici scrise."])
+    result = json.loads(compare_archive(json.dumps([work, other, same])))
+    assert result["matches"] == [{"index": 1, "share": 100}]

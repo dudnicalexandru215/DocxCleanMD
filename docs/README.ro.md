@@ -143,6 +143,10 @@ la Verificare și la Comparare.
    (`Documente\DocxClean MD\Grupe\<grupă>\<student>`) cu toate lucrările;
    verificarea se ține minte, iar lucrarea scrisă în alt stil decât celelalte
    ale aceluiași student e semnalată (de la trei lucrări verificate).
+   **Arhiva:** fiecare lucrare verificată se compară cu toate lucrările din Grupe
+   (fără celelalte ale aceluiași student) și cu folderul
+   `Documente\DocxClean MD\Arhiva`, unde se pun lucrările din anii trecuți.
+   Nu caută pe internet.
 5. **Foaia de titlu**: formularul și pagina A4 alături, cu șabloane.
 6. **Reguli**: ce marchează verificarea și lista ta de expresii.
 7. **Activitate**: coada de lucru (pauză, anulare) și istoricul.

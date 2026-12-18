@@ -9,6 +9,7 @@ import json
 import os
 
 from .ai_traces import format_ai_scan_report, scan_ai_traces
+from .archive import compare_with_archive
 from .compare import compare_versions as _compare_versions
 from .compare import render_group_html
 from .compare import compare_group as _compare_group
@@ -208,3 +209,17 @@ def style_check(options_json: str) -> str:
     metrics = json.loads(options_json or "{}").get("metrics") or {}
     usable = {str(k): v for k, v in metrics.items() if isinstance(v, dict)}
     return json.dumps({"outliers": sorted(style_outliers(usable))}, ensure_ascii=False)
+
+
+def compare_archive(paths_json: str) -> str:
+    """[lucrarea, apoi arhiva de pe telefon] -> asemănările; „index” e poziția în arhivă
+    (fără lucrare), ca pagina să știe al cui e fișierul chiar dacă numele se repetă."""
+    path, *others = json.loads(paths_json)
+    try:
+        result = compare_with_archive(path, others)
+    except Exception as exc:
+        return _error(exc, path)
+    where = {p: i for i, p in enumerate(others)}
+    return json.dumps({"total": result["total"], "checked": result["checked"],
+                       "matches": [{"index": where[m["path"]], "share": m["share"]}
+                                   for m in result["matches"]]}, ensure_ascii=False)

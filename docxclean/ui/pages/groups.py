@@ -11,6 +11,7 @@ from tkinter import filedialog
 import customtkinter as ctk
 
 from ... import groups as G
+from ...archive import HIGH_SHARE
 from ...compare import compare_group, compare_versions
 from ...mistake_finder import check_file
 from ...readers import CHECK_EXTS
@@ -19,7 +20,7 @@ from ..theme import C, PAD_PAGE, entry, label
 from ..widgets import card, empty_state, icon_button, page_title
 from .base import Page
 from .compare import matrix_grid
-from .documents import CHECK_STEPS, RISK
+from .documents import CHECK_STEPS, RISK, _archive
 
 
 def report_text(report) -> str:
@@ -256,9 +257,13 @@ class GroupsPage(Page):
             sub = when.strftime("%d.%m.%Y")
             if path in outliers:
                 sub += " · stil diferit de celelalte lucrări ale studentului"
+            found = (result or {}).get("archive") or {}
+            if found.get("matches"):
+                best = found["matches"][0]
+                sub += f" · în arhivă {found['total']}% (cel mai mult cu {best['name']})"
             row = card(box, self.fonts, os.path.basename(path), sub, icon_name="doc", pack=False)
             row.pack(fill="x", pady=(0, 4))
-            if path in outliers:
+            if path in outliers or found.get("total", 0) >= HIGH_SHARE:
                 row.sub.configure(text_color=C["warning"])
             if result:
                 text, color, _r = RISK.get(result["verdict_code"], RISK["none"])
@@ -295,11 +300,14 @@ class GroupsPage(Page):
         kinds = list(self.settings.get("finder", "kinds"))
         phrases = list(self.settings.get("rules", "phrases"))
         folder_of = {p: f for f, p in pairs}
+        root = self.root
 
         def work(path, progress):
             progress("check")
             report = check_file(path, kinds=kinds, phrases=phrases)
             report["style"] = G.style_metrics(report_text(report))
+            # arhiva fără dosarul studentului: versiunile lui de dinainte nu sunt copiere
+            report["archive"] = _archive(path, root, folder_of[path])
             G.save_result(folder_of[path], path, report)
             return report
 

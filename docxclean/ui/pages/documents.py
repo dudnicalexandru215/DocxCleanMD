@@ -13,6 +13,8 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
+from ... import archive, groups
+from ...config import log
 from ...mistake_finder import KINDS, check_file, verdict_line, write_batch_summary
 from ...pdf_export import export_pdf, word_available
 from ...pipeline import PROGRESS_STEPS, process_document_with_stats
@@ -150,13 +152,25 @@ def start_check(app, paths=None):
     kinds = list(app.settings.get("finder", "kinds"))
     phrases = list(app.settings.get("rules", "phrases"))
     out_dir = app.settings.get("output", "folder")
+    groups_root = app.settings.get("groups_dir") or groups.default_root()
 
     def work(path, progress):
         progress("check")
-        return check_file(path, kinds=kinds, out_dir=out_dir, phrases=phrases)
+        report = check_file(path, kinds=kinds, out_dir=out_dir, phrases=phrases)
+        report["archive"] = _archive(path, groups_root)
+        return report
 
     title = "Verificare: " + (os.path.basename(paths[0]) if len(paths) == 1 else f"{len(paths)} documente")
     return app.enqueue("check", title, paths, work, CHECK_STEPS, lambda job: _finish_check(app, job))
+
+
+def _archive(path, groups_root, skip_folder=""):
+    """Comparația cu arhiva lucrărilor; o arhivă care nu se citește nu oprește verificarea."""
+    try:
+        return archive.archive_summary(path, groups_root, skip_folder)
+    except (ValueError, OSError):
+        log.warning("Comparația cu arhiva a eșuat pentru %s", path, exc_info=True)
+        return None
 
 
 def _finish_check(app, job):
@@ -624,4 +638,8 @@ class CheckPage(DocumentsPage):
                 side="right")
         if report.get("notes"):
             self._list(box, "Structura lucrării", report["notes"], color="warning")
+        lines = archive.summary_lines(report.get("archive"))
+        if lines:
+            high = report["archive"]["total"] >= archive.HIGH_SHARE
+            self._list(box, "În arhiva lucrărilor", lines, color="danger" if high else "text")
         label(box, self.fonts, "", kind="small").pack(pady=4)

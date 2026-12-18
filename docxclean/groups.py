@@ -119,7 +119,8 @@ def save_result(folder: str, path: str, report: dict):
     data[os.path.basename(path)] = {
         "mtime": os.path.getmtime(path), "verdict_code": report.get("verdict_code", "none"),
         "total": report.get("total", 0), "counts": report.get("counts", {}),
-        "html_path": report.get("html_path", ""), "style": report.get("style")}
+        "html_path": report.get("html_path", ""), "style": report.get("style"),
+        "archive": report.get("archive")}
     try:
         with open(os.path.join(folder, CACHE), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
