@@ -169,3 +169,20 @@ def test_compare_buttons_only_in_check_mode_and_need_files(app):
     app.set_mode("clean")
     assert app.compare_row.winfo_manager() == ""
     assert ".pdf" not in app.drop_sub.cget("text")
+
+
+def test_clean_batch_summary_lists_files_needing_a_manual_check(app):
+    issue = {"message": "Figura fără legendă"}
+    outputs = [("C:/x/a_Curat.docx", {"compliance": []}),
+               ("C:/x/b_Curat.docx", {"compliance": [issue, issue]}),
+               ("C:/x/c_Curat.docx", {"compliance": [issue]})]
+    errors = [("C:/x/d.docx", "Fișierul e deschis în Word.")]
+    lines = app._batch_clean_lines(outputs, errors)
+    assert lines == ["d.docx: Fișierul e deschis în Word.",
+                     "b_Curat.docx: 2 lucruri de verificat manual",
+                     "c_Curat.docx: un lucru de verificat manual",
+                     "a_Curat.docx: fără probleme"]
+    app._set_files(["a", "b", "c", "d"])
+    text = app._batch_clean_text(outputs, errors, "lângă originale")
+    assert text == ("Salvate 3 din 4 documente, lângă originale. "
+                    "2 documente au ceva de verificat manual.")

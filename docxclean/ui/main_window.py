@@ -10,6 +10,8 @@ stă în fereastra „Setări” (settings_window.py).
 
 import os
 import queue
+from collections import Counter
+from dataclasses import replace
 import subprocess
 import threading
 import tkinter as tk
@@ -533,12 +535,16 @@ class DocxCleanApp:
         pdf = clean["pdf"] and word_available()
         profile = self.settings.profile()
         output = self.settings.output_options()
+        # a.doc și a.odt în aceeași listă: rezultatul primește și extensia (a_doc_Curat.docx)
+        stems = Counter(os.path.splitext(os.path.basename(p))[0].lower() for p in self.files)
 
         def job(path, progress):
+            stem = os.path.splitext(os.path.basename(path))[0].lower()
+            out_opts = replace(output, keep_ext=True) if stems[stem] > 1 else output
             out, stats = process_document_with_stats(
                 path, clean["ai"], clean["rm"], add_toc=clean["toc"], profile=profile,
                 header_text=clean["header_text"] or None, deep_ai=clean["deep_ai"],
-                progress=progress, output=output)
+                progress=progress, output=out_opts)
             if pdf:
                 progress("pdf")
                 try:
@@ -569,17 +575,42 @@ class DocxCleanApp:
                             changes=changes, issues=stats.get("compliance"))
             if self.settings.get("output", "open_after"):
                 self.open_document()
-        elif outputs and not errors:
-            self.set_status(f"Salvate {len(outputs)} documente, {where}.", kind="success")
         elif outputs:
-            self.set_status(f"Salvate {len(outputs)} din {len(self.files)} documente, {where}. "
-                            f"{errors[0][1]}", kind="warning")
+            self.set_status(self._batch_clean_text(outputs, errors, where),
+                            kind="warning" if errors else "success",
+                            changes=self._batch_clean_lines(outputs, errors))
         else:
             message = errors[0][1] if errors else "Nu s-a salvat nimic."
             self.set_status(message, kind="error")
             if errors and errors[0][0] is not None:
                 # mesajul complet și într-un dialog: eticheta nu se poate copia
                 messagebox.showerror("DocxClean MD", message)
+
+    def _batch_clean_text(self, outputs, errors, where):
+        manual = sum(1 for _o, stats in outputs if stats.get("compliance"))
+        text = (f"Salvate {len(outputs)} documente, {where}." if not errors else
+                f"Salvate {len(outputs)} din {len(self.files)} documente, {where}.")
+        if manual:
+            text += (" Un document are" if manual == 1 else f" {manual} documente au") + \
+                " ceva de verificat manual."
+        return text
+
+    @staticmethod
+    def _batch_clean_lines(outputs, errors):
+        """Câte un rând pe document: întâi erorile, apoi cele cu verificare
+        manuală (cele mai multe probleme sus), apoi cele fără probleme."""
+        lines = [f"{os.path.basename(path or '')}: {msg}" for path, msg in errors]
+        ranked = sorted(outputs, key=lambda o: -len(o[1].get("compliance") or []))
+        for out, stats in ranked:
+            issues = len(stats.get("compliance") or [])
+            what = (f"{issues} de lucruri de verificat manual" if issues >= 20 else
+                    f"{issues} lucruri de verificat manual" if issues > 1 else
+                    "un lucru de verificat manual" if issues == 1 else "fără probleme")
+            lines.append(f"{os.path.basename(out)}: {what}")
+        if len(lines) > MAX_ISSUES_SHOWN:
+            more = len(lines) - MAX_ISSUES_SHOWN
+            lines = lines[:MAX_ISSUES_SHOWN] + [f"și încă {more}"]
+        return lines
 
     # ------------------------------------------------------------ Mistake-Finder
     def start_check(self):

@@ -1,5 +1,6 @@
 """Profiluri de formatare, setările cu versiune și citirea altor formate."""
 import json
+import os
 
 import pytest
 from docx import Document
@@ -163,3 +164,14 @@ def test_unsupported_format_has_a_clear_message(tmp_path):
     src.write_bytes(b"\x89PNG")
     with pytest.raises(ValueError, match="nu e suportat"):
         open_document(str(src))
+
+
+def test_same_name_different_format_keeps_the_extension(tmp_path):
+    from docxclean.pipeline import _output_candidates
+    opts = OutputOptions(keep_ext=True)
+    doc = next(_output_candidates(str(tmp_path / "a.doc"), opts))
+    odt = next(_output_candidates(str(tmp_path / "a.odt"), opts))
+    assert os.path.basename(doc) == "a_doc_Curat.docx"
+    assert os.path.basename(odt) == "a_odt_Curat.docx"
+    # fără conflict numele rămâne cel obișnuit
+    assert os.path.basename(next(_output_candidates(str(tmp_path / "a.odt")))) == "a_Curat.docx"

@@ -27,6 +27,9 @@ class OutputOptions:
     """Unde se salvează rezultatul: folder gol = lângă original."""
     folder: str = ""
     suffix: str = DEFAULT_SUFFIX
+    # pus de interfață când în aceeași listă sunt a.doc și a.odt: altfel
+    # ambele ar da a_Curat.docx și al doilea l-ar rescrie pe primul
+    keep_ext: bool = False
 
     def clean_suffix(self) -> str:
         # sufixul vine din setări: fără separatoare de cale sau caractere interzise
@@ -40,7 +43,9 @@ def _output_candidates(src_path: str, output=None):
     sursă nu e suprascris niciodată."""
     output = output or OutputOptions()
     suffix = output.clean_suffix()
-    base, _ = os.path.splitext(src_path)
+    base, ext = os.path.splitext(src_path)
+    if output.keep_ext and ext:
+        base = f"{base}_{ext[1:].lower()}"
     if output.folder:
         base = os.path.join(output.folder, os.path.basename(base))
     base = re.sub(re.escape(suffix) + r"(?:_\d+)?$", "", base, flags=re.IGNORECASE)
