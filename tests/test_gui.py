@@ -56,7 +56,7 @@ def app(root):
     for child in root.winfo_children():
         child.destroy()
     # setări doar în memorie: testele nu scriu settings.json-ul utilizatorului
-    return gui.DocxCleanApp(root, settings=Settings({}, persist=False))
+    return gui.DocxCleanApp(root, settings=Settings({"setup_done": True}, persist=False))
 
 
 def _fixtures():
@@ -64,57 +64,99 @@ def _fixtures():
                   if f.endswith(".docx"))
 
 
+def test_first_start_opens_the_wizard(root):
+    for child in root.winfo_children():
+        child.destroy()
+    app = gui.DocxCleanApp(root, settings=Settings({}, persist=False))
+    assert app.page == "wizard"
+    wizard = app.pages["wizard"]
+    wizard.next()
+    wizard.next()
+    wizard.next()           # ultimul pas: „Gata”
+    assert app.settings.get("setup_done") is True
+    assert app.page != "wizard"
+
+
+def test_every_page_builds(app):
+    from docxclean.ui.pages import PAGE_CLASSES
+    for key in PAGE_CLASSES:
+        if key != "wizard":
+            app.show_page(key)
+            app.root.update()
+            assert app.page == key
+
+
 def test_buttons_disabled_without_file(app):
-    assert app.clean_btn.cget("state") == "disabled"
-    assert app.scan_btn.cget("state") == "disabled"
+    page = app.show_page("clean")
+    assert page.clean_btn.cget("state") == "disabled"
+    assert app.show_page("check").check_btn.cget("state") == "disabled"
 
 
-def test_multiple_files_enable_clean_but_not_title(app):
+def test_files_are_shared_between_pages(app):
     files = _fixtures()[:2]
     app._set_files(files)
+    clean = app.show_page("clean")
     app.root.update()
     assert app.files == files
-    assert app.clean_btn.cget("state") == "normal"
-    assert len(app._file_rows) == 2
+    assert clean.clean_btn.cget("state") == "normal"
+    assert len(clean.table.rows) == 2
+    check = app.show_page("check")
+    assert len(check.table.rows) == 2
 
 
-def test_long_file_list_shows_first_rows_and_a_count(app, tmp_path):
+def test_long_file_list_is_cut_with_a_count(app, tmp_path, monkeypatch):
+    from docxclean.ui.pages import documents
+    monkeypatch.setattr(documents, "MAX_ROWS", 5)
     files = []
     for i in range(8):
         path = tmp_path / f"doc{i}.docx"
         path.write_bytes(b"x")
         files.append(str(path))
     app._set_files(files)
-    assert len(app._file_rows) == 5
-    texts = [w.cget("text") for row in app.files_list.winfo_children()
-             for w in row.winfo_children()]
-    assert "și încă 3" in texts
+    page = app.show_page("clean")
+    assert len(page.table.rows) == 6
+    assert page.table.rows[-1].cget("text") == "și încă 3"
 
 
-def test_mode_switch_shows_one_primary_button(app):
+def test_checked_files_are_the_targets(app):
+    files = _fixtures()[:3]
+    app._set_files(files)
+    assert app.targets() == files
+    app.toggle_check(files[1], True)
+    assert app.targets() == [files[1]]
+
+
+def test_set_mode_remembers_the_page(app):
     app.set_mode("check")
-    app.root.update()
-    assert app.check_btn.winfo_manager() == "pack"
-    assert app.clean_btn.winfo_manager() == ""
+    assert app.page == "check"
     assert app.settings.get("mode") == "check"
-    app.set_mode("clean")
-    assert app.clean_btn.winfo_manager() == "pack"
-    assert app.check_btn.winfo_manager() == ""
+    assert app.settings.get("page") == "check"
 
 
 def test_summary_names_the_chosen_profile(app):
+    page = app.show_page("clean")
     app.settings.set("profile", "usm")
     app.on_settings_changed()
-    assert "USM" in app.summary_label.cget("text")
+    assert "USM" in page.summary_label.cget("text")
 
 
-def test_settings_window_builds_every_tab(app):
+def test_settings_page_builds_every_category(app):
+    from docxclean.ui.pages.settings import CATEGORIES
     window = app.open_settings("Formatare")
     app.root.update()
-    for tab in ("Aspect", "Curățare", "Formatare", "Fișiere", "Verificare",
-                "Foaia de titlu", "General"):
-        window.tabs.set(tab)
+    for name, _icon, _words in CATEGORIES:
+        window.tabs.set(name)
+        assert window.tabs.get() == name
     window.close()
+    assert app.page == "home"
+
+
+def test_settings_search_hides_other_categories(app):
+    window = app.open_settings()
+    window.search.insert(0, "meniu")
+    window.filter_categories()
+    shown = [n for n, b in window.cat_buttons.items() if b.winfo_manager()]
+    assert shown == ["Integrare cu Windows"]
 
 
 def test_rm_switch_disables_dependent_options(app):
@@ -122,7 +164,6 @@ def test_rm_switch_disables_dependent_options(app):
     window.sw_rm.deselect()
     window._sync_clean()
     assert window.sw_toc.cget("state") == "disabled"
-    window.close()
 
 
 def test_builtin_profile_is_read_only_until_copied(app):
@@ -131,71 +172,100 @@ def test_builtin_profile_is_read_only_until_copied(app):
     window._copy_profile()
     assert window.save_profile_btn.cget("state") == "normal"
     assert not app.settings.profile().builtin
-    window.close()
 
 
-def test_title_dialog_builds_with_preview(app):
+def test_style_change_rebuilds_the_window(app):
+    from docxclean.ui import theme
+    window = app.open_settings("Aspect")
+    window._on_style("xp")
+    assert theme.STYLE == "xp"
+    assert app.page == "settings"
+    app.pages["settings"]._on_style("win11")
+    assert theme.STYLE == "win11"
+
+
+def test_title_page_builds_with_preview(app):
     app._set_file(_fixtures()[0])
-    app.open_title_dialog()
+    page = app.show_page("title")
     app.root.update()
+    assert page.canvas.find_all()
+    assert page.insert_btn.cget("state") == "normal"
 
 
 def test_scan_dialog_builds(app):
+    from docxclean.ui import dialogs
     app._set_file(_fixtures()[0])
-    report = {"technical_findings": 2,
+    report = {"technical_findings": 2, "path": _fixtures()[0],
               "generator_fingerprint": {"verdict_code": "suspect_programmatic",
                                         "verdict_ro": "posibilă", "effective_points": 30}}
-    app.open_scan_dialog(report, "raport de test")
+    dialogs.open_scan_dialog(app, report, "raport de test")
     app.root.update()
 
 
-def test_mistake_finder_button_follows_file_selection(app):
-    assert str(app.check_btn.cget("state")) == "disabled"
-    app._set_file(os.path.join(os.path.dirname(__file__), "01_intrari", "01_referat_ai.docx"))
-    assert str(app.check_btn.cget("state")) == "normal"
-
-
-def test_compare_buttons_only_in_check_mode_and_need_files(app):
-    app.set_mode("check")
+def test_compare_buttons_need_the_right_number_of_files(app):
+    page = app.show_page("compare")
     app._set_file(_fixtures()[0])
-    assert app.compare_row.winfo_manager() == "pack"
-    assert app.group_btn.cget("state") == "disabled"      # o lucrare nu are cu cine
+    assert page.group_btn.cget("state") == "disabled"      # o lucrare nu are cu cine
     app._set_files(_fixtures()[:2])
-    assert app.group_btn.cget("state") == "normal"
-    assert app.versions_btn.cget("state") == "normal"
+    assert page.group_btn.cget("state") == "normal"
+    assert page.versions_btn.cget("state") == "normal"
     app._set_files(_fixtures()[:3])
-    assert app.versions_btn.cget("state") == "disabled"   # versiuni: exact două
-    assert ".pdf" in app.drop_sub.cget("text")
-    app.set_mode("clean")
-    assert app.compare_row.winfo_manager() == ""
-    assert ".pdf" not in app.drop_sub.cget("text")
+    assert page.versions_btn.cget("state") == "disabled"   # versiuni: exact două
 
 
-def test_clean_batch_summary_lists_files_needing_a_manual_check(app):
-    issue = {"message": "Figura fără legendă"}
-    outputs = [("C:/x/a_Curat.docx", {"compliance": []}),
-               ("C:/x/b_Curat.docx", {"compliance": [issue, issue]}),
-               ("C:/x/c_Curat.docx", {"compliance": [issue]})]
-    errors = [("C:/x/d.docx", "Fișierul e deschis în Word.")]
-    lines = app._batch_clean_lines(outputs, errors)
-    assert lines == ["d.docx: Fișierul e deschis în Word.",
-                     "b_Curat.docx: 2 lucruri de verificat manual",
-                     "c_Curat.docx: un lucru de verificat manual",
-                     "a_Curat.docx: fără probleme"]
-    app._set_files(["a", "b", "c", "d"])
-    text = app._batch_clean_text(outputs, errors, "lângă originale")
-    assert text == ("Salvate 3 din 4 documente, lângă originale. "
-                    "2 documente au ceva de verificat manual.")
+def test_check_page_accepts_pdf_and_clean_page_does_not(app):
+    assert ".pdf" in app.show_page("check").empty_formats.cget("text")
+    assert ".pdf" not in app.show_page("clean").empty_formats.cget("text")
+
+
+def test_queue_runs_jobs_one_after_another(app):
+    done = []
+
+    def work(path, progress):
+        progress("a")
+        return path.upper()
+
+    first = app.enqueue("clean", "unu", ["a"], work, [("a", "pas")], lambda j: done.append(1))
+    second = app.enqueue("clean", "doi", ["b"], work, [("a", "pas")], lambda j: done.append(2))
+    assert first.state == "running" and second.state == "waiting"
+    while app.jobs:
+        app.root.update()
+        app.root.after(20)
+    assert done == [1, 2]
+    assert second.outputs == ["B"]
+
+
+def test_cancelled_waiting_job_never_runs(app):
+    import threading
+    gate = threading.Event()
+
+    def slow(path, progress):
+        gate.wait(5)
+        return path
+
+    first = app.enqueue("clean", "unu", ["a"], slow, [("a", "pas")], lambda j: None)
+    second = app.enqueue("clean", "doi", ["b"], slow, [("a", "pas")], lambda j: None)
+    app.cancel_job(second)
+    gate.set()
+    while app.jobs:
+        app.root.update()
+        app.root.after(20)
+    assert second not in app.done_jobs
+    assert first in app.done_jobs
+
+
+def test_rules_page_adds_and_removes_phrases(app):
+    page = app.show_page("rules")
+    page.add("  în concluzie ")
+    assert app.settings.get("rules", "phrases") == [{"text": "în concluzie", "kind": "ai_style"}]
+    page.remove("în concluzie")
+    assert app.settings.get("rules", "phrases") == []
 
 
 def test_buttons_and_switches_take_keyboard_focus(app):
     # fără asta Tab nu ajunge la butoanele customtkinter (sunt desenate pe Canvas)
-    for widget in (app.clean_btn, app.check_btn, app.group_btn, app.summary_link):
+    page = app.show_page("clean")
+    for widget in (page.clean_btn, page.summary_link, app.nav_buttons["check"]):
         assert str(widget._canvas.cget("takefocus")) == "1"
     win = app.open_settings("Curățare")
-    from docxclean.ui import theme
-    theme.enable_keyboard(win.dlg)
     assert str(win.sw_ai._canvas.cget("takefocus")) == "1"
-    tab = win.tabs._segmented_button._buttons_dict["Aspect"]
-    assert str(tab._canvas.cget("takefocus")) == "1"
-    win.close()

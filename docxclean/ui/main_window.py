@@ -1,49 +1,41 @@
-"""Fereastra principală.
+"""Fereastra principală, în felul aplicațiilor Windows: navigare în stânga,
+pagina aleasă în dreapta, bara de stare jos.
 
-Două moduri cu un singur buton principal fiecare:
-- „Curățare”: documentele se curăță și se formatează după profil;
-- „Verificare”: Mistake-Finder marchează urmele AI și greșelile, fără să
-  schimbe documentul.
-Lista de fișiere, progresul și rezultatul sunt comune. Tot ce se alege rar
-stă în fereastra „Setări” (settings_window.py).
+Paginile (ui/pages/) se construiesc la prima deschidere. Lista de documente,
+rezultatele și coada de lucru sunt ale ferestrei, comune tuturor paginilor:
+documentele adăugate la Curățare sunt aceleași la Verificare și la Comparare.
+Lucrul greu rulează pe un fir separat (batch.py), câte o sarcină pe rând;
+sarcinile pornite între timp așteaptă în coadă (pagina Activitate).
 """
 
 import os
 import queue
-from collections import Counter
-from dataclasses import replace
 import subprocess
 import threading
 import tkinter as tk
 import webbrowser
-from tkinter import filedialog, messagebox
+from tkinter import filedialog
 
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from .. import batch
-from ..ai_traces import format_ai_scan_report, scan_ai_traces
-from ..compare import HIGH_SHARE, MIN_SHOWN, compare_versions, write_group_report
-from ..config import __version__, log
-from ..mistake_finder import KINDS, check_file, verdict_line, write_batch_summary
-from ..pdf_export import export_pdf, word_available
-from ..pipeline import PROGRESS_STEPS, expand_input_paths, process_document_with_stats
+from .. import batch, history
+from ..config import log
+from ..pipeline import expand_input_paths
 from ..readers import CHECK_EXTS, SUPPORTED_EXTS
 from ..settings import Settings
-from ..summary import summarize_changes
-from ..title_page import apply_title_page
 from ..updates import newer_release
-from . import dialogs, theme
-from .settings_window import SettingsWindow
-from .theme import C, PAD, RADIUS_PANEL, button, label
+from . import icons, theme
+from .theme import C, label
+from .widgets import Toast
 
 MODES = {"clean": "Curățare", "check": "Verificare"}
-MAX_ISSUES_SHOWN = 6     # restul problemelor: „și încă N”
-MAX_VISIBLE_FILES = 5    # peste atât: „și încă N documente”
 FILE_EXTS = {"clean": SUPPORTED_EXTS, "check": CHECK_EXTS}
-FORMATS_TEXT = {"clean": ".docx, .doc, .odt, .rtf, .txt, .md",
-                "check": ".docx, .doc, .odt, .rtf, .txt, .md, .pdf, .pptx"}
-CHECK_STEPS = [("open", "Deschid documentul"), ("check", "Caut greșelile și urmele AI")]
+NAV = (("home", "Acasă", "home"), ("clean", "Curățare", "clean"),
+       ("check", "Verificare", "check"), ("compare", "Comparare", "compare"),
+       ("groups", "Grupe", "group"), ("title", "Foaia de titlu", "title"),
+       ("rules", "Reguli", "rules"), ("activity", "Activitate", "history"))
+NAV_WIDTH = 216
 
 
 class DndCTk(ctk.CTk, TkinterDnD.DnDWrapper):
@@ -63,306 +55,266 @@ def format_size(path: str) -> str:
     return f"{size / 1024:.0f} KB" if size < 1024 * 1024 else f"{size / 1024 / 1024:.1f} MB"
 
 
+class Job:
+    """O sarcină din coadă: o listă de documente și ce se face cu fiecare."""
+
+    def __init__(self, kind, title, paths, work, steps, finish):
+        self.kind = kind            # clean / check / compare / title / versions
+        self.title = title
+        self.paths = list(paths)
+        self.work = work            # work(path, progress) -> rezultat, pe firul de lucru
+        self.steps = steps          # [(cheie, text)] pentru mesajul de progres
+        self.finish = finish        # finish(job), pe firul principal
+        self.results = []           # (idx, ok, rezultat)
+        self.state = "waiting"      # waiting / running / paused / done / cancelled
+        self.progress = 0.0
+        self.step_text = "În așteptare"
+        self.cancel = threading.Event()
+        self.pause = threading.Event()
+        self.queue = queue.Queue()
+
+    @property
+    def outputs(self):
+        return [r for _i, ok, r in self.results if ok]
+
+
 class DocxCleanApp:
     def __init__(self, root, settings=None):
         self.root = root
         self.settings = settings or Settings()
         # starea interfeței se declară aici, nu se creează „din mers”
-        self.files = []             # documentele de procesat, în ordine
-        self.file_path = None       # primul document (scanare / foaie de titlu)
-        self._working = False       # o operație e în curs (curățare, verificare, titlu)
-        self._scan_working = False
-        self._cancel = threading.Event()
+        self.files = []             # documentele adăugate, în ordine
+        self.checked = set()        # bifate în tabel; nimic bifat = toate
+        self.current = None         # documentul arătat în panoul de detalii
+        self.results = {}           # cale -> {"clean": {...}, "check": {...}}
         self.last_output = None     # ultimul fișier salvat
-        self._file_rows = []
-        self._steps = PROGRESS_STEPS
-        self._job = None            # "clean" sau "check" cât timp rulează
-        self._results = []          # (idx, ok, rezultat) din lotul curent
-        self._batch_q = queue.Queue()   # firul de lucru -> firul principal
-        self._scan_q = queue.Queue()
-        self._compare_q = queue.Queue()
-        self._compare_working = False
-        self._title_q = queue.Queue()
+        self.jobs = []              # coada: sarcina care rulează și cele care așteaptă
+        self.done_jobs = []
         self._update_q = queue.Queue()
-        self._settings_window = None
+        self.update_info = None
+        self.pages = {}
+        self.page = None
+        self.mode = "clean"
+        self.mini = None
+        self.tray = None
+        self.watch = None
+        self._build_window()
 
-        theme.use_accent(self.settings.get("accent"))
+    # ------------------------------------------------------------ construcție
+    def _build_window(self):
+        root = self.root
+        theme.use_style(self.settings.get("window_style"), self.settings.get("accent"))
+        icons.clear_cache()
         theme.load_fonts(root)
+        theme.resolve_family(root)
         ctk.set_appearance_mode(self.settings.get("appearance"))
         ui_scale = self.settings.get("ui_scale")
-
-        root.title(f"DocxClean MD {__version__}")
-        root.minsize(500, 600)
+        root.title("DocxClean MD")
+        root.minsize(880, 600)
         if isinstance(root, ctk.CTk):
             root.configure(fg_color=C["bg"])
-            # fereastra nu iese din ecran nici la 150% pe un laptop cu 768 px;
-            # geometria se dă înainte de scalare, ca s-o preia customtkinter
-            scale = theme.window_scale(root, ui_scale)
-            height = min(760, int((root.winfo_screenheight() - 80) / scale))
-            root.geometry(f"560x{max(height, 600)}")
+            if not getattr(root, "_docxclean_sized", False):
+                # fereastra nu iese din ecran nici la 150% pe un laptop cu 768 px;
+                # geometria se dă înainte de scalare, ca s-o preia customtkinter
+                scale = theme.window_scale(root, ui_scale)
+                width = min(1180, int((root.winfo_screenwidth() - 80) / scale))
+                height = min(760, int((root.winfo_screenheight() - 80) / scale))
+                root.geometry(f"{max(width, 880)}x{max(height, 600)}")
+                root._docxclean_sized = True
         theme.apply_scale(ui_scale)
         self.fonts = theme.Fonts()
 
-        main = ctk.CTkFrame(root, fg_color=C["bg"], corner_radius=0)
-        main.pack(fill="both", expand=True)
-        self._build_header(main)
-        self._build_mode_switch(main)
-        self._build_drop_zone(main)
-        self._build_file_list(main)
-        self._build_actions(main)
-        self._build_progress(main)
-        self._build_result(main)
-        self.set_mode(self.settings.get("mode"), save=False)
-        theme.enable_keyboard(root)
+        self.shell = ctk.CTkFrame(root, fg_color=C["bg"], corner_radius=0)
+        self.shell.pack(fill="both", expand=True)
+        self.shell.grid_columnconfigure(1, weight=1)
+        self.shell.grid_rowconfigure(0, weight=1)
+        self._build_nav()
+        self.content = ctk.CTkFrame(self.shell, fg_color=C["page"], corner_radius=0,
+                                    border_width=1 if theme.STYLES[theme.STYLE]["nav_bar"] else 0,
+                                    border_color=C["border"])
+        self.content.grid(row=0, column=1, sticky="nsew")
+        self.content.grid_columnconfigure(0, weight=1)
+        self.content.grid_rowconfigure(0, weight=1)
+        self._build_status_bar()
+        self.pages = {}
+        self._register_drop(self.shell)
 
         root.bind("<Control-o>", lambda e: self.browse())
         root.bind("<Control-O>", lambda e: self.browse())
         root.bind("<Control-comma>", lambda e: self.open_settings())
         root.bind("<Return>", self._on_enter)
+        if not self.settings.get("setup_done"):
+            self.show_page("wizard")
+        else:
+            self.show_page(self.settings.get("page"))
+        theme.enable_keyboard(root)
 
-    # ------------------------------------------------------------ construcție
-    def _build_header(self, parent):
-        head = ctk.CTkFrame(parent, fg_color="transparent")
-        head.pack(fill="x", padx=PAD, pady=(PAD, 12))
-        label(head, self.fonts, "DocxClean MD", kind="title").pack(side="left")
-        label(head, self.fonts, f"v{__version__}", kind="small").pack(
-            side="left", padx=(8, 0), pady=(6, 0))
-        button(head, self.fonts, "Setări", self.open_settings, height=32, width=80).pack(
-            side="right")
-        # apare doar când pe GitHub e o versiune nouă (_poll_update)
-        self.update_btn = button(head, self.fonts, "", lambda: None, kind="link")
+    def rebuild(self):
+        """După schimbarea stilului sau a accentului: fereastra se face din nou,
+        cu aceleași documente și rezultate."""
+        page = self.page if self.page not in ("viewer", "review") else "settings"
+        for p in self.pages.values():
+            if hasattr(p, "destroy"):
+                p.destroy()
+        self.shell.destroy()
+        self._build_window()
+        self.show_page(page)
 
-    def _build_mode_switch(self, parent):
-        self.mode_switch = ctk.CTkSegmentedButton(
-            parent, values=list(MODES.values()), command=self._on_mode_label, height=34,
-            font=self.fonts.body, corner_radius=RADIUS_PANEL - 2,
-            fg_color=C["surface_alt"], selected_color=C["surface"],
-            selected_hover_color=C["surface"], unselected_color=C["surface_alt"],
-            unselected_hover_color=C["border"], text_color=C["text"],
-            text_color_disabled=C["muted"])
-        self.mode_switch.pack(fill="x", padx=PAD, pady=(0, 12))
+    def _build_nav(self):
+        spec = theme.STYLES[theme.STYLE]
+        nav = ctk.CTkFrame(self.shell, fg_color=C["bg"], corner_radius=0, width=NAV_WIDTH)
+        nav.grid(row=0, column=0, sticky="nsw")
+        nav.grid_propagate(False)
+        nav.pack_propagate(False)
+        head = ctk.CTkFrame(nav, fg_color="transparent")
+        head.pack(fill="x", padx=12, pady=(14, 12))
+        mark = ctk.CTkFrame(head, width=22, height=22, corner_radius=5, fg_color="#1e2327")
+        mark.pack(side="left")
+        mark.pack_propagate(False)
+        ctk.CTkFrame(mark, width=9, height=12, corner_radius=1, fg_color="#fbfbf9").place(
+            relx=0.5, rely=0.5, anchor="center")
+        label(head, self.fonts, "DocxClean MD", kind="strong").pack(side="left", padx=(10, 0))
+        self.nav_buttons = {}
+        for key, text, name in NAV:
+            self.nav_buttons[key] = self._nav_button(nav, key, text, name, spec)
+        bottom = ctk.CTkFrame(nav, fg_color="transparent")
+        bottom.pack(side="bottom", fill="x", pady=(0, 10))
+        self.nav_buttons["settings"] = self._nav_button(bottom, "settings", "Setări", "settings",
+                                                        spec)
+        self.nav = nav
 
-    def _build_drop_zone(self, parent):
-        # o singură indicație de adâncime: marginea; fundalul apare doar la hover
-        self.drop_frame = ctk.CTkFrame(
-            parent, height=132, corner_radius=RADIUS_PANEL, fg_color="transparent",
-            border_width=1, border_color=C["border_ctrl"])
-        self.drop_frame.pack(fill="x", padx=PAD, pady=(0, 12))
-        self.drop_frame.pack_propagate(False)
-        inner = ctk.CTkFrame(self.drop_frame, fg_color="transparent")
-        inner.place(relx=0.5, rely=0.5, anchor="center")
-        self.drop_title = label(inner, self.fonts, "Trage aici documentele", kind="h2")
-        self.drop_title.configure(anchor="center")
-        self.drop_title.pack()
-        self.drop_sub = label(inner, self.fonts, FORMATS_TEXT["clean"], kind="small")
-        self.drop_sub.configure(anchor="center")
-        self.drop_sub.pack(pady=(2, 6))
-        links = ctk.CTkFrame(inner, fg_color="transparent")
-        links.pack()
-        button(links, self.fonts, "Alege fișiere", self.browse, kind="link").pack(side="left")
-        button(links, self.fonts, "Alege un folder", self.browse_folder, kind="link").pack(
-            side="left", padx=(4, 0))
+    def _nav_button(self, parent, key, text, name, spec):
+        row = ctk.CTkFrame(parent, fg_color="transparent", height=38)
+        row.pack(fill="x", padx=6, pady=1)
+        row.pack_propagate(False)
+        btn = ctk.CTkButton(row, text=text, image=icons.icon(name, 18), compound="left",
+                            anchor="w", font=self.fonts.body, height=36,
+                            corner_radius=theme.RADIUS_CTRL, fg_color="transparent",
+                            hover_color=C["surface_alt"], text_color=C["text"],
+                            command=lambda k=key: self.show_page(k))
+        btn.pack(fill="both", expand=True)
+        btn.bar = ctk.CTkFrame(row, width=3, height=16, corner_radius=2, fg_color=C["accent"])
+        btn.use_bar = spec["nav_bar"]
+        return btn
 
-        for widget in (self.drop_frame, inner, self.drop_title, self.drop_sub):
-            widget.bind("<Button-1>", lambda e: self.browse())
+    def _mark_nav(self, key):
+        for k, btn in self.nav_buttons.items():
+            on = k == key
+            btn.configure(fg_color=C["surface_alt"] if on else "transparent",
+                          font=self.fonts.body_strong if on and not btn.use_bar else self.fonts.body,
+                          text_color=C["accent_text"] if on and not btn.use_bar else C["text"])
+            if on and btn.use_bar:
+                btn.bar.place(x=0, rely=0.5, anchor="w")
+                btn.bar.lift()
+            else:
+                btn.bar.place_forget()
+
+    def _build_status_bar(self):
+        bar = ctk.CTkFrame(self.shell, fg_color=C["bg"], corner_radius=0, height=30)
+        bar.grid(row=1, column=0, columnspan=2, sticky="ew")
+        bar.pack_propagate(False)
+        self.status = label(bar, self.fonts, "", kind="small")
+        self.status.pack(side="left", padx=12)
+        self.count_label = label(bar, self.fonts, "", kind="small")
+        self.count_label.pack(side="right", padx=12)
+        self.update_btn = theme.button(bar, self.fonts, "", lambda: None, kind="link", height=24)
+        self.status_bar = bar
+
+    def _register_drop(self, widget):
+        """Documentele se pot trage oriunde în fereastră."""
+        try:
             widget.drop_target_register(DND_FILES)
             widget.dnd_bind("<<Drop>>", self.on_drop)
-        self.drop_frame.bind("<Enter>", lambda e: self.drop_frame.configure(
-            fg_color=C["surface_alt"], border_color=C["accent"]))
-        self.drop_frame.bind("<Leave>", lambda e: self.drop_frame.configure(
-            fg_color="transparent", border_color=C["border_ctrl"]))
+        except (tk.TclError, AttributeError):
+            pass
+        for child in tk.Misc.winfo_children(widget):
+            self._register_drop(child)
 
-    def _build_file_list(self, parent):
-        self.files_frame = ctk.CTkFrame(parent, fg_color="transparent")
-        head = ctk.CTkFrame(self.files_frame, fg_color="transparent")
-        head.pack(fill="x")
-        self.files_title = label(head, self.fonts, "", kind="strong")
-        self.files_title.pack(side="left")
-        button(head, self.fonts, "Golește lista", self.clear_files, kind="link").pack(
-            side="right")
-        # cadru simplu, nu derulabil: înălțimea urmează rândurile afișate
-        self.files_list = ctk.CTkFrame(self.files_frame, fg_color=C["surface"],
-                                       corner_radius=RADIUS_PANEL)
-        self.files_list.pack(fill="x", pady=(4, 0))
+    # ------------------------------------------------------------ pagini
+    def _make_page(self, key):
+        from .pages import PAGE_CLASSES
+        page = PAGE_CLASSES[key](self, self.content)
+        page.frame.grid(row=0, column=0, sticky="nsew")
+        self._register_drop(page.frame)
+        theme.enable_keyboard(page.frame)
+        return page
 
-    def _build_actions(self, parent):
-        self.actions = ctk.CTkFrame(parent, fg_color="transparent")
-        self.actions.pack(fill="x", padx=PAD)
-        summary = ctk.CTkFrame(self.actions, fg_color="transparent")
-        summary.pack(fill="x", pady=(0, 8))
-        self.summary_label = label(summary, self.fonts, "", kind="small", wraplength=420)
-        self.summary_label.pack(side="left", fill="x", expand=True)
-        self.summary_link = button(summary, self.fonts, "Schimbă", lambda: None, kind="link")
-        self.summary_link.pack(side="right")
-
-        self.clean_btn = button(self.actions, self.fonts, "Curăță documentele",
-                                self.start_clean, kind="primary")
-        self.check_btn = button(self.actions, self.fonts, "Găsește greșelile",
-                                self.start_check, kind="primary")
-        self.secondary = ctk.CTkFrame(self.actions, fg_color="transparent")
-        self.secondary.grid_columnconfigure((0, 1), weight=1, uniform="sec")
-        self.scan_btn = button(self.secondary, self.fonts, "Scanează urme AI", self.start_scan)
-        self.scan_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
-        self.title_btn = button(self.secondary, self.fonts, "Foaia de titlu",
-                                self.open_title_dialog)
-        self.title_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0))
-        # comparările sunt acțiuni secundare ale modului Verificare
-        self.compare_row = ctk.CTkFrame(self.actions, fg_color="transparent")
-        self.compare_row.grid_columnconfigure((0, 1), weight=1, uniform="cmp")
-        self.group_btn = button(self.compare_row, self.fonts, "Compară lucrările",
-                                self.start_group_compare)
-        self.group_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
-        self.versions_btn = button(self.compare_row, self.fonts, "Compară două versiuni",
-                                   self.start_versions_compare)
-        self.versions_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0))
-
-    def _build_progress(self, parent):
-        self.progress_frame = ctk.CTkFrame(parent, fg_color="transparent")
-        top = ctk.CTkFrame(self.progress_frame, fg_color="transparent")
-        top.pack(fill="x")
-        self.progress_label = label(top, self.fonts, "")
-        self.progress_label.pack(side="left", fill="x", expand=True)
-        self.cancel_btn = button(top, self.fonts, "Anulează", self.cancel, kind="link")
-        self.cancel_btn.pack(side="right")
-        self.progress_bar = ctk.CTkProgressBar(
-            self.progress_frame, height=6, corner_radius=3,
-            fg_color=C["surface_alt"], progress_color=C["accent"])
-        self.progress_bar.set(0)
-        self.progress_bar.pack(fill="x", pady=(4, 0))
-
-    def _build_result(self, parent):
-        self.result_box = ctk.CTkFrame(parent, fg_color="transparent")
-        self.result_box.pack(fill="both", expand=True, padx=PAD, pady=(12, PAD))
-        self.result_frame = self.result_box
-        self.status = label(self.result_frame, self.fonts, "", wraplength=460)
-        self.status.pack(fill="x")
-        self.changes_label = label(self.result_frame, self.fonts, "", kind="small",
-                                   wraplength=460)
-        self.changes_label.pack(fill="x", pady=(4, 0))
-        # probleme de conținut pe care programul nu le repară (compliance.py)
-        self.issues_label = ctk.CTkLabel(self.result_frame, text="", font=self.fonts.small,
-                                         text_color=C["warning"], justify="left", anchor="w",
-                                         wraplength=460)
-        self.issues_label.pack(fill="x", pady=(8, 0))
-        self._result_links = ctk.CTkFrame(self.result_frame, fg_color="transparent")
-        self._result_links.pack(fill="x", pady=(4, 0))
-        self.open_doc_btn = button(self._result_links, self.fonts, "Deschide documentul",
-                                   self.open_document, kind="link")
-        self.open_btn = button(self._result_links, self.fonts, "Arată în folder",
-                               self.open_result, kind="link")
-        self.result_frame.bind("<Configure>", self._on_result_resize)
-
-    # ------------------------------------------------------------ mod și setări
-    def _on_mode_label(self, text):
-        self.set_mode(next(k for k, v in MODES.items() if v == text))
+    def show_page(self, key, **kw):
+        from .pages import PAGE_CLASSES
+        key = key if key in PAGE_CLASSES else "home"
+        if key not in self.pages:
+            self.pages[key] = self._make_page(key)
+        page = self.pages[key]
+        page.frame.tkraise()
+        self.page = key
+        if key in MODES:
+            self.mode = key
+            self.settings.set("mode", key, save=False)
+        if key in dict((k, 1) for k, _t, _i in NAV) or key == "settings":
+            self.settings.set("page", key)
+        if key == "wizard":
+            self.nav.grid_remove()
+        else:
+            self.nav.grid()
+        self._mark_nav(key)
+        page.show(**kw)
+        return page
 
     def set_mode(self, mode, save=True):
-        mode = mode if mode in MODES else "clean"
-        self.mode = mode
-        self.mode_switch.set(MODES[mode])
+        """Compatibilitate: „Curățare” și „Verificare” sunt acum pagini."""
+        self.show_page(mode if mode in MODES else "clean")
         if save:
-            self.settings.set("mode", mode)
-        for widget in (self.clean_btn, self.check_btn, self.secondary, self.compare_row):
-            widget.pack_forget()
-        if mode == "clean":
-            self.clean_btn.pack(fill="x")
-            self.secondary.pack(fill="x", pady=(8, 0))
-        else:
-            self.check_btn.pack(fill="x")
-            self.compare_row.pack(fill="x", pady=(8, 0))
-        self.drop_sub.configure(text=FORMATS_TEXT[mode])
-        self.on_settings_changed()
-        if not self._working:
-            self.set_status(self._ready_text())
+            self.settings.save()
+
+    def refresh_pages(self, *names):
+        for key in names or list(self.pages):
+            page = self.pages.get(key)
+            if page is not None:
+                page.refresh()
+        self._update_counts()
 
     def on_settings_changed(self):
-        """Rezumatul de deasupra butonului: ce se va întâmpla, fără să deschizi Setările."""
-        if self.mode == "clean":
-            clean = self.settings.get("clean")
-            parts = []
-            if clean["rm"]:
-                profile = self.settings.profile()
-                parts.append(f"Profil: {profile.name}")
-                parts.append(f"{profile.font} {profile.size:g}, interlinie "
-                             f"{profile.line_spacing:g}, margini "
-                             + "/".join(f"{m:g}" for m in profile.margins))
-            extra = (["curățare AI"] if clean["ai"] else []) + \
-                (["PDF"] if clean["pdf"] and word_available() else [])
-            if extra:
-                parts.append("Plus " + " și ".join(extra))
-            text = "\n".join(parts) if parts else "Nicio operație pornită"
-            tab = "Formatare" if clean["rm"] else "Curățare"
-        else:
-            kinds = self.settings.get("finder", "kinds")
-            names = [KINDS[k][0] for k in kinds]
-            text = "Marchez: " + ", ".join(n[0].lower() + n[1:] for n in names)
-            tab = "Verificare"
-        self.summary_label.configure(text=text)
-        self.summary_link.configure(command=lambda: self.open_settings(tab))
-        # după schimbarea temei fundalul se redesenează: chenarul de focus îl urmează
+        """Rezumatul de pe pagini (profilul, tipurile verificate) urmează setările."""
+        self.refresh_pages()
         self.root.after(50, lambda: theme.enable_keyboard(self.root))
-        self._refresh_buttons()
 
-    def open_settings(self, tab="Aspect"):
-        if self._settings_window and self._settings_window.dlg.winfo_exists():
-            self._settings_window.dlg.lift()
-            self._settings_window.tabs.set(tab)
-            return self._settings_window
-        self._settings_window = SettingsWindow(self, tab)
-        return self._settings_window
+    def open_settings(self, category="Aspect"):
+        return self.show_page("settings", category=category)
 
-    # ------------------------------------------------------------ stare UI
-    def _on_result_resize(self, event):
-        # event.width e în pixeli reali, wraplength e înmulțit încă o dată cu scalarea
-        from customtkinter.windows.widgets.scaling import ScalingTracker
-        width = max(240, int(event.width / ScalingTracker.get_widget_scaling(self.status)) - 24)
-        for widget in (self.status, self.changes_label, self.issues_label):
-            widget.configure(wraplength=width)
-
-    def _ready_text(self):
-        if not self.files:
-            return "Alege documentele ca să începi."
-        verb = "curățare" if self.mode == "clean" else "verificare"
-        what = (os.path.basename(self.file_path) if len(self.files) == 1
-                else f"{len(self.files)} documente")
-        return f"Gata de {verb}: {what}"
-
-    def _refresh_buttons(self):
-        busy = self._working or self._scan_working or self._compare_working
-        has_file = bool(self.files)
-        ready = "normal" if has_file and not busy else "disabled"
-        self.clean_btn.configure(state=ready)
-        self.check_btn.configure(state=ready)
-        single = "normal" if self.file_path and not busy else "disabled"
-        self.scan_btn.configure(state=single)
-        self.title_btn.configure(state=single)
-        pair = len(self.files) >= 2 and not busy
-        self.group_btn.configure(state="normal" if pair else "disabled")
-        self.versions_btn.configure(
-            state="normal" if pair and len(self.files) == 2 else "disabled")
-        self.mode_switch.configure(state="disabled" if busy else "normal")
-        has_out = bool(self.last_output and os.path.isfile(self.last_output))
-        for btn in (self.open_doc_btn, self.open_btn):
-            if has_out and not busy:
-                btn.pack(side="left", padx=(0, 12))
-            else:
-                btn.pack_forget()
-
+    # ------------------------------------------------------------ stare
     def set_status(self, text, kind="normal", changes=None, issues=None):
-        """kind: normal / success / warning / error. Starea se vede din text
-        („Salvat”, „Eroare”), culoarea doar o întărește."""
+        """Bara de stare jos. Starea se vede din text („Salvat”, „Eroare”),
+        culoarea doar o întărește."""
         color = {"error": C["danger"], "warning": C["warning"],
-                 "success": C["accent_text"]}.get(kind, C["text"])
+                 "success": C["success"]}.get(kind, C["muted"])
         self.status.configure(text=text, text_color=color)
-        self.changes_label.configure(text="\n".join(f"• {c}" for c in (changes or [])))
-        if issues:
-            listed = "\n".join(f"• {i['message']}" for i in issues[:MAX_ISSUES_SHOWN])
-            more = len(issues) - MAX_ISSUES_SHOWN
-            if more > 0:
-                listed += f"\n• și încă {more}"
-            self.issues_label.configure(text=f"De verificat manual ({len(issues)}):\n{listed}")
-        else:
-            self.issues_label.configure(text="")
+
+    def _update_counts(self):
+        n = len(self.files)
+        text = "" if not n else ("1 document" if n == 1 else f"{n} documente")
+        if self.checked and n:
+            text += f" · {len(self.checked)} bifate"
+        if self.running:
+            job = self.running
+            text = (text + " · " if text else "") + f"{job.title}: {round(job.progress * 100)}%"
+        self.count_label.configure(text=text)
+
+    @property
+    def running(self):
+        return next((j for j in self.jobs if j.state in ("running", "paused")), None)
+
+    @property
+    def _working(self):
+        return self.running is not None
+
+    @property
+    def file_path(self):
+        return self.current or (self.files[0] if self.files else None)
+
+    def targets(self):
+        """Documentele pe care lucrează butoanele: cele bifate sau, dacă nu e
+        bifat niciunul, toate."""
+        return [p for p in self.files if p in self.checked] or list(self.files)
 
     # ------------------------------------------------------------ fișiere
     def on_drop(self, event):
@@ -370,467 +322,210 @@ class DocxCleanApp:
             paths = self.root.tk.splitlist(event.data)
         except tk.TclError:
             paths = [event.data.strip("{}")]
-        self._add_paths([p.strip("{}").strip() for p in paths])
+        self.add_paths([p.strip("{}").strip() for p in paths])
+        if self.page not in ("clean", "check", "compare", "groups", "title"):
+            self.show_page(self.mode)
 
-    def _add_paths(self, paths):
-        accepted, skipped = expand_input_paths(paths, FILE_EXTS[self.mode])
+    def add_paths(self, paths, replace=False):
+        exts = FILE_EXTS["check" if self.page in ("check", "compare", "groups") else self.mode]
+        accepted, skipped = expand_input_paths(paths, exts)
         if accepted:
-            self._set_files(accepted)
+            self._set_files(accepted if replace else self.files + accepted)
         elif not skipped:
             self.set_status("În folder nu sunt documente.", kind="warning")
         if skipped:
             self.set_status(f"{skipped} fișiere ignorate: formatul lor nu e suportat.",
                             kind="warning")
 
+    def _add_paths(self, paths):
+        self.add_paths(paths)
+
     def browse(self):
-        if self._working:
-            return
         exts = " ".join(f"*{e}" for e in sorted(FILE_EXTS[self.mode]))
         paths = filedialog.askopenfilenames(
             title="Alege documentele",
             filetypes=[("Documente", exts), ("Document Word", "*.docx")])
         if paths:
-            self._set_files(list(paths))
+            self.add_paths(list(paths))
 
     def browse_folder(self):
-        if self._working:
-            return
         folder = filedialog.askdirectory(title="Alege folderul cu documente")
         if folder:
-            self._add_paths([folder])
+            self.add_paths([folder])
 
     def _set_file(self, path: str):
         """Un singur document (folosit și de testele automate)."""
         self._set_files([path])
 
     def _set_files(self, paths):
-        if self._working:
-            return
-        self.files = list(dict.fromkeys(paths))   # fără dubluri, ordinea păstrată
-        self.file_path = self.files[0] if self.files else None
-        self._render_files()
+        self.files = list(dict.fromkeys(os.path.normpath(p) if os.path.exists(p) else p
+                                        for p in paths))
+        self.checked &= set(self.files)
+        if self.current not in self.files:
+            self.current = self.files[0] if self.files else None
+        if self.files:
+            self.settings.add_recent([p for p in self.files if os.path.isfile(p)])
         self.set_status(self._ready_text())
-        self._refresh_buttons()
+        self.refresh_pages()
 
     def clear_files(self):
-        if self._working:
-            return
         self._set_files([])
 
-    def _render_files(self):
-        for child in self.files_list.winfo_children():
-            child.destroy()
-        self._file_rows = []
+    def remove_files(self, paths):
+        self._set_files([p for p in self.files if p not in set(paths)])
+
+    def select(self, path):
+        self.current = path
+        self.refresh_pages(self.page)
+
+    def toggle_check(self, path, on):
+        (self.checked.add if on else self.checked.discard)(path)
+        self.refresh_pages(self.page)
+
+    def _ready_text(self):
         if not self.files:
-            self.files_frame.pack_forget()
-            self.drop_title.configure(text="Trage aici documentele")
+            return "Trage documentele în fereastră sau apasă „Adaugă fișiere”."
+        return f"Gata: {len(self.files)} " + ("document" if len(self.files) == 1 else "documente")
+
+    def result(self, path, kind):
+        return self.results.get(path, {}).get(kind)
+
+    # ------------------------------------------------------------ coada de lucru
+    def enqueue(self, kind, title, paths, work, steps, finish):
+        job = Job(kind, title, paths, work, steps, finish)
+        self.jobs.append(job)
+        if self.running is None:
+            self._start_next()
+        else:
+            self.set_status(f"{title}: în coadă, după sarcina curentă.")
+        self.refresh_pages("activity")
+        return job
+
+    def _start_next(self):
+        job = next((j for j in self.jobs if j.state == "waiting"), None)
+        if job is None:
             return
-        self.files_title.configure(
-            text="1 document" if len(self.files) == 1 else f"{len(self.files)} documente")
-        self.drop_title.configure(text="Adaugă alte documente")
-        shown = self.files[:MAX_VISIBLE_FILES]
-        for i, path in enumerate(shown):
-            frame = ctk.CTkFrame(self.files_list, fg_color="transparent")
-            last = i == len(shown) - 1 and len(self.files) == len(shown)
-            frame.pack(fill="x", padx=12, pady=(8 if i == 0 else 0, 8 if last else 0))
-            label(frame, self.fonts, os.path.basename(path)).pack(side="left")
-            state = label(frame, self.fonts, format_size(path), kind="small")
-            state.configure(anchor="e")
-            state.pack(side="right")
-            self._file_rows.append({"frame": frame, "state": state, "path": path})
-        more = len(self.files) - len(shown)
-        if more:
-            frame = ctk.CTkFrame(self.files_list, fg_color="transparent")
-            frame.pack(fill="x", padx=12, pady=(0, 8))
-            label(frame, self.fonts, f"și încă {more}", kind="small").pack(side="left")
-        if not self.files_frame.winfo_ismapped():
-            self.files_frame.pack(fill="x", padx=PAD, pady=(0, 12), after=self.drop_frame)
+        job.state = "running"
+        job.step_text = "Pornește..."
+        self.set_status(f"{job.title}...")
+        batch.start_batch(job.paths, job.work, job.queue, job.cancel, job.pause)
+        self.root.after(100, lambda: self._poll(job))
+        self.refresh_pages()
 
-    def _set_row_state(self, idx, text, kind="normal"):
-        if 0 <= idx < len(self._file_rows):
-            color = {"error": C["danger"], "success": C["accent_text"]}.get(kind, C["muted"])
-            self._file_rows[idx]["state"].configure(text=text, text_color=color)
-
-    # ------------------------------------------------------------ loturi (comun)
-    def _on_enter(self, _event=None):
-        if self.files and not self._working and not self._scan_working:
-            (self.start_clean if self.mode == "clean" else self.start_check)()
-
-    def _start_batch(self, job_name, steps, job, busy_text):
-        self._working = True
-        self._job = job_name
-        self._steps = steps
-        self._results = []
-        self._cancel.clear()
-        self.set_status("")
-        self.progress_label.configure(text=busy_text)
-        self.progress_bar.set(0)
-        self.progress_frame.pack(fill="x", padx=PAD, pady=(12, 0), before=self.result_box)
-        self._refresh_buttons()
-        batch.start_batch(self.files, job, self._batch_q, self._cancel)
-        self.root.after(100, self._poll_batch)
-
-    def cancel(self):
-        self._cancel.set()
-        self.progress_label.configure(text="Se anulează după pasul curent...")
-
-    def _poll_batch(self):
+    def _poll(self, job):
         """Citește mesajele firului de lucru DOAR din firul principal."""
         try:
             while True:
                 try:
-                    msg = self._batch_q.get_nowait()
+                    msg = job.queue.get_nowait()
                 except queue.Empty:
                     break
-                self._handle_batch_msg(msg)
+                self._handle(job, msg)
         except Exception:
             log.exception("Eroare la afișarea rezultatului")
-            self._working = False
-            self._refresh_buttons()
-        if self._working:
-            self.root.after(100, self._poll_batch)
+            job.state = "done"
+        if job.state in ("running", "paused"):
+            self.root.after(100, lambda: self._poll(job))
+        else:
+            self._job_finished(job)
 
-    def _handle_batch_msg(self, msg):
+    def _handle(self, job, msg):
         kind = msg[0]
-        total = max(1, len(self.files))
-        keys = [k for k, _ in self._steps]
+        total = max(1, len(job.paths))
+        keys = [k for k, _ in job.steps]
         if kind == "progress":
             _, idx, key = msg
             step = keys.index(key) if key in keys else 0
             prefix = f"Documentul {idx + 1} din {total}. " if total > 1 else ""
-            self.progress_label.configure(
-                text=f"{prefix}Pasul {step + 1} din {len(self._steps)}: {self._steps[step][1]}")
-            self.progress_bar.set((idx + (step + 1) / len(self._steps)) / total)
-            self._set_row_state(idx, "în lucru")
+            job.step_text = f"{prefix}Pasul {step + 1} din {len(job.steps)}: {job.steps[step][1]}"
+            job.progress = (idx + (step + 1) / len(job.steps)) / total
+            job.current = job.paths[idx]
         elif kind == "done":
             _, idx, ok, payload = msg
-            self._results.append((idx, ok, payload))
-            if not ok:
-                self._set_row_state(idx, "eroare", "error")
-            elif self._job == "clean":
-                n_issues = len(payload[1].get("compliance") or [])
-                self._set_row_state(idx, f"salvat, {n_issues} de verificat" if n_issues
-                                    else "salvat", "success")
-            else:
-                self._set_row_state(idx, f"{payload['total']} marcate", "success")
+            job.results.append((idx, ok, payload))
+            self._store_result(job, idx, ok, payload)
         elif kind == "cancelled":
-            self._set_row_state(msg[1], "anulat")
-            self._results.append((msg[1], False, "Procesarea a fost anulată."))
+            job.results.append((msg[1], False, "Procesarea a fost anulată."))
+            job.state = "cancelled"
         elif kind == "finished":
-            self._working = False
-            self.progress_frame.pack_forget()
-            (self._finish_clean if self._job == "clean" else self._finish_check)()
-            self._job = None
-            self._refresh_buttons()
+            if job.state != "cancelled":
+                job.state = "done"
+            job.progress = 1.0
+        self._update_counts()
+        if self.page in ("activity", job.kind):
+            self.pages[self.page].on_progress(job)
 
-    # ------------------------------------------------------------ curățare
-    def start_clean(self):
-        if self._working:
+    def _store_result(self, job, idx, ok, payload):
+        if job.kind not in MODES:
             return
-        if not self.files:
-            self.set_status("Alege întâi documentele.", kind="warning")
-            return
-        clean = dict(self.settings.get("clean"))
-        if not clean["ai"] and not clean["rm"]:
-            self.set_status("Pornește cel puțin una dintre opțiuni în Setări, fila „Curățare”.",
-                            kind="warning")
-            return
-        pdf = clean["pdf"] and word_available()
-        profile = self.settings.profile()
-        output = self.settings.output_options()
-        # a.doc și a.odt în aceeași listă: rezultatul primește și extensia (a_doc_Curat.docx)
-        stems = Counter(os.path.splitext(os.path.basename(p))[0].lower() for p in self.files)
+        path = job.paths[idx]
+        entry = ({"ok": True, "value": payload} if ok else {"ok": False, "error": payload})
+        self.results.setdefault(path, {})[job.kind] = entry
 
-        def job(path, progress):
-            stem = os.path.splitext(os.path.basename(path))[0].lower()
-            out_opts = replace(output, keep_ext=True) if stems[stem] > 1 else output
-            out, stats = process_document_with_stats(
-                path, clean["ai"], clean["rm"], add_toc=clean["toc"], profile=profile,
-                header_text=clean["header_text"] or None, deep_ai=clean["deep_ai"],
-                progress=progress, output=out_opts)
-            if pdf:
-                progress("pdf")
-                try:
-                    stats["pdf"] = export_pdf(out)
-                except ValueError as e:
-                    # .docx e deja salvat: eșecul PDF nu anulează curățarea
-                    stats["pdf_error"] = str(e)
-            return out, stats
+    def _job_finished(self, job):
+        self.jobs.remove(job)
+        self.done_jobs.insert(0, job)
+        try:
+            job.finish(job)
+        except Exception:
+            log.exception("Rezultatul sarcinii nu s-a afișat: %s", job.title)
+            self.set_status("Nu am putut afișa rezultatul. Detaliile sunt în jurnal.",
+                            kind="error")
+        self.refresh_pages()
+        self._start_next()
 
-        steps = PROGRESS_STEPS + ([("pdf", "Export PDF prin Word")] if pdf else [])
-        self._start_batch("clean", steps, job, "Se curăță...")
+    def pause_job(self, job):
+        if job.state == "running":
+            job.pause.set()
+            job.state = "paused"
+        elif job.state == "paused":
+            job.pause.clear()
+            job.state = "running"
+        self.refresh_pages("activity")
 
-    def _finish_clean(self):
-        outputs = [payload for _i, ok, payload in self._results if ok]
-        errors = [(self.files[i] if i < len(self.files) else None, payload)
-                  for i, ok, payload in self._results if not ok]
-        if outputs:
-            self.last_output = outputs[-1][0]
-        where = "în folderul ales" if self.settings.get("output", "folder") else "lângă originale"
-        if len(outputs) == 1 and not errors:
-            out, stats = outputs[0]
-            changes = summarize_changes(stats) or ["documentul era deja curat"]
-            if not self.settings.get("clean", "rm"):
-                changes.append("formatarea academică nu a fost aplicată (oprită în Setări)")
-            if stats.get("pdf_error"):
-                changes.append(stats["pdf_error"])
-            self.set_status(f"Salvat: {os.path.basename(out)}", kind="success",
-                            changes=changes, issues=stats.get("compliance"))
-            if self.settings.get("output", "open_after"):
-                self.open_document()
-        elif outputs:
-            self.set_status(self._batch_clean_text(outputs, errors, where),
-                            kind="warning" if errors else "success",
-                            changes=self._batch_clean_lines(outputs, errors))
+    def cancel_job(self, job):
+        if job.state == "waiting":
+            self.jobs.remove(job)
         else:
-            message = errors[0][1] if errors else "Nu s-a salvat nimic."
-            self.set_status(message, kind="error")
-            if errors and errors[0][0] is not None:
-                # mesajul complet și într-un dialog: eticheta nu se poate copia
-                messagebox.showerror("DocxClean MD", message)
+            job.pause.clear()
+            job.cancel.set()
+            job.step_text = "Se anulează după pasul curent..."
+        self.refresh_pages("activity")
 
-    def _batch_clean_text(self, outputs, errors, where):
-        manual = sum(1 for _o, stats in outputs if stats.get("compliance"))
-        text = (f"Salvate {len(outputs)} documente, {where}." if not errors else
-                f"Salvate {len(outputs)} din {len(self.files)} documente, {where}.")
-        if manual:
-            text += (" Un document are" if manual == 1 else f" {manual} documente au") + \
-                " ceva de verificat manual."
-        return text
+    def cancel(self):
+        if self.running:
+            self.cancel_job(self.running)
 
-    @staticmethod
-    def _batch_clean_lines(outputs, errors):
-        """Câte un rând pe document: întâi erorile, apoi cele cu verificare
-        manuală (cele mai multe probleme sus), apoi cele fără probleme."""
-        lines = [f"{os.path.basename(path or '')}: {msg}" for path, msg in errors]
-        ranked = sorted(outputs, key=lambda o: -len(o[1].get("compliance") or []))
-        for out, stats in ranked:
-            issues = len(stats.get("compliance") or [])
-            what = (f"{issues} de lucruri de verificat manual" if issues >= 20 else
-                    f"{issues} lucruri de verificat manual" if issues > 1 else
-                    "un lucru de verificat manual" if issues == 1 else "fără probleme")
-            lines.append(f"{os.path.basename(out)}: {what}")
-        if len(lines) > MAX_ISSUES_SHOWN:
-            more = len(lines) - MAX_ISSUES_SHOWN
-            lines = lines[:MAX_ISSUES_SHOWN] + [f"și încă {more}"]
-        return lines
+    # ------------------------------------------------------------ acțiunile principale
+    def _on_enter(self, _event=None):
+        page = self.pages.get(self.page)
+        if page is not None and hasattr(page, "primary"):
+            page.primary()
 
-    # ------------------------------------------------------------ Mistake-Finder
-    def start_check(self):
-        if self._working or self._scan_working or not self.files:
-            return
-        kinds = list(self.settings.get("finder", "kinds"))
-        out_dir = self.settings.get("output", "folder")
+    def start_clean(self, paths=None):
+        from .pages.documents import start_clean
+        return start_clean(self, paths)
 
-        def job(path, progress):
-            progress("check")
-            return check_file(path, kinds=kinds, out_dir=out_dir)
+    def start_check(self, paths=None):
+        from .pages.documents import start_check
+        return start_check(self, paths)
 
-        self._start_batch("check", CHECK_STEPS, job, "Se verifică...")
+    def record(self, kind, files, outputs, summary):
+        history.add(kind, files, outputs, summary)
+        self.refresh_pages("activity", "home")
 
-    def _finish_check(self):
-        done = [(self.files[i], r) for i, ok, r in self._results if ok]
-        errors = [(self.files[i] if i < len(self.files) else "", r)
-                  for i, ok, r in self._results if not ok]
-        if not done:
-            self.set_status(errors[0][1] if errors else "Nimic de verificat.", kind="error")
-            return
-        self.last_output = done[-1][1]["docx_path"]
-        lines = [f"{os.path.basename(p)}: {verdict_line(r)}" for p, r in done]
-        lines += [f"{os.path.basename(p)}: {msg}" for p, msg in errors if p]
-        if len(done) == 1 and not errors:
-            os.startfile(done[0][1]["html_path"])   # raportul se deschide în browser
-            text = (f"{verdict_line(done[0][1])}. Raportul s-a deschis în browser; "
-                    "copia cu comentarii e _Verificare.docx.")
-        else:
-            folder = self.settings.get("output", "folder") or os.path.dirname(done[0][0])
-            summary = write_batch_summary(done + errors, folder)
-            os.startfile(summary)
-            text = (f"Am verificat {len(done)} documente. Rezumatul s-a deschis în browser; "
-                    "lângă fiecare document sunt _Verificare.html și _Verificare.docx.")
-        self.set_status(text, kind="warning" if errors else "success", changes=lines)
-
-    # ------------------------------------------------------------ comparări
-    def _start_compare(self, busy_text, work):
-        """Comparările rulează pe un fir separat; rezultatul vine prin coadă."""
-        self._compare_working = True
-        self._refresh_buttons()
-        self.set_status(busy_text)
-
-        def worker():
-            try:
-                self._compare_q.put((True, work()))
-            except Exception as e:
-                log.exception("Compararea a eșuat")
-                self._compare_q.put((False, batch.friendly_error(e)))
-
-        threading.Thread(target=worker, daemon=True).start()
-        self.root.after(100, self._poll_compare)
-
-    def _poll_compare(self):
-        try:
-            ok, payload = self._compare_q.get_nowait()
-        except queue.Empty:
-            self.root.after(100, self._poll_compare)
-            return
-        self._compare_working = False
-        self._refresh_buttons()
-        if not ok:
-            self.set_status(str(payload), kind="error")
-            return
-        text, lines, open_path, kind = payload
-        if open_path:
-            os.startfile(open_path)
-        self.set_status(text, kind=kind, changes=lines)
-
-    def start_group_compare(self):
-        if len(self.files) < 2 or self._working or self._compare_working:
-            return
-        paths = list(self.files)
-        folder = self.settings.get("output", "folder") or os.path.dirname(paths[0])
-
-        def work():
-            path, result = write_group_report(paths, folder)
-            # în fereastră doar perechile care contează; toate sunt în raport
-            shown = [p for p in result["pairs"] if p["share"] >= MIN_SHOWN]
-            high = sum(p["share"] >= HIGH_SHARE for p in shown)
-            lines = [f"{os.path.basename(p['a']['path'])} și "
-                     f"{os.path.basename(p['b']['path'])}: {p['share']}% comun"
-                     for p in shown[:MAX_ISSUES_SHOWN]]
-            lines += [f"{os.path.basename(f)}: {msg}" for f, msg in result["errors"]]
-            found = ("nicio pereche cu multe părți comune" if not high else
-                     "o pereche are multe părți comune" if high == 1 else
-                     f"{high} perechi au multe părți comune")
-            text = (f"Am comparat {len(result['docs'])} lucrări: {found}. "
-                    "Raportul s-a deschis în browser.")
-            return text, lines, path, "warning" if result["errors"] else "success"
-
-        self._start_compare(f"Se compară {len(paths)} lucrări...", work)
-
-    def start_versions_compare(self):
-        if len(self.files) != 2 or self._working or self._compare_working:
-            return
-        # versiunea veche e fișierul modificat mai demult
-        old, new = sorted(self.files, key=os.path.getmtime)
-        out_dir = self.settings.get("output", "folder")
-
-        def work():
-            r = compare_versions(old, new, out_dir)
-            self.last_output = r["path"]
-            text = (f"Salvat: {os.path.basename(r['path'])}. Modificările se văd în Word ca "
-                    "revizii (Revizuire > Urmărire modificări).")
-            lines = [f"versiunea veche: {os.path.basename(old)}, "
-                     f"cea nouă: {os.path.basename(new)}",
-                     f"{r['paragraphs']} paragrafe schimbate, {r['inserted']} cuvinte adăugate, "
-                     f"{r['deleted']} șterse"]
-            return text, lines, None, "success"
-
-        self._start_compare("Se compară versiunile...", work)
-
-    # ------------------------------------------------------------ scanare AI
-    def start_scan(self):
-        if self._scan_working or self._working or not self.file_path:
-            return
-        self._scan_working = True
-        self.scan_btn.configure(text="Se scanează...")
-        self._refresh_buttons()
-        self.set_status(f"Se scanează {os.path.basename(self.file_path)}...")
-        threading.Thread(target=self._scan_worker, args=(self.file_path,),
-                         daemon=True).start()
-        self.root.after(100, self._poll_scan)
-
-    def _scan_worker(self, path):
-        # niciodată apeluri Tk de aici: rezultatul vine prin coadă (_poll_scan)
-        try:
-            report = scan_ai_traces(path)
-            try:
-                text = format_ai_scan_report(report)
-            except Exception:
-                log.exception("Formatarea raportului a eșuat")
-                text = str(report)
-            self._scan_q.put((True, report, text))
-        except Exception as e:
-            log.exception("Scanarea a eșuat: %s", path)
-            self._scan_q.put((False, batch.friendly_error(e), ""))
-
-    def _poll_scan(self):
-        try:
-            ok, payload, text = self._scan_q.get_nowait()
-        except queue.Empty:
-            self.root.after(100, self._poll_scan)
-            return
-        self._scan_working = False
-        self.scan_btn.configure(text="Scanează urme AI")
-        self._refresh_buttons()
-        if not ok:
-            self.set_status(str(payload), kind="error")
-            return
-        report = payload if isinstance(payload, dict) else {}
-        title, _color = dialogs.verdict(report)
-        self.set_status(f"Scanare: {title.lower()}. Raportul e deschis în fereastra nouă.")
-        self.open_scan_dialog(report, text)
-
-    def open_scan_dialog(self, report, report_text):
-        return dialogs.open_scan_dialog(self, report, report_text)
-
-    # ------------------------------------------------------------ foaia de titlu
-    def open_title_dialog(self):
-        if not self.file_path or self._working:
+    def notify(self, title, text, actions=()):
+        """Notificare în colțul ecranului când fereastra nu e în față
+        (ascunsă în tavă, minimizată sau în spatele altui program)."""
+        if not self.settings.get("notify"):
             return None
-        return dialogs.open_title_dialog(self)
-
-    def generate_title(self, fields: dict, replace: bool = False):
-        """Inserează foaia de titlu în documentul selectat (rezultat *_Curat.docx).
-
-        Deschiderea și salvarea rulează în fir separat. Dacă documentul are deja
-        foaie de titlu, firul se oprește fără modificări și întrebarea
-        „O înlocuiesc?” se pune din firul principal."""
-        if self._working:
-            return
-        path = self.file_path
-        output = self.settings.output_options()
-        self._working = True
-        self._refresh_buttons()
-        self.set_status("Se inserează foaia de titlu...")
-
-        def _title_worker():
-            try:
-                out, action = apply_title_page(path, fields, replace_if_exists=replace,
-                                               output=output)
-                self._title_q.put((True, out, action))
-            except Exception as e:
-                log.exception("Generarea foii de titlu a eșuat: %s", path)
-                self._title_q.put((False, batch.friendly_error(e), None))
-
-        threading.Thread(target=_title_worker, daemon=True).start()
-        self.root.after(100, lambda: self._poll_title(fields))
-
-    def _poll_title(self, fields: dict):
         try:
-            ok, out, action = self._title_q.get_nowait()
-        except queue.Empty:
-            self.root.after(100, lambda: self._poll_title(fields))
-            return
-        self._working = False
-        self._refresh_buttons()
-        if not ok:
-            self.set_status(out, kind="error")
-            return
-        if action == "exists":
-            if messagebox.askyesno(
-                    "DocxClean MD",
-                    "Documentul are deja o foaie de titlu.\nO înlocuiesc cu cea nouă?"):
-                self.generate_title(fields, replace=True)
-            else:
-                self.set_status("Foaia de titlu nu a fost schimbată.")
-            return
-        verb = "înlocuită" if action == "replaced" else "adăugată"
-        # fișierul rezultat devine documentul selectat, gata de curățare
-        self.last_output = out
-        self._set_file(out)
-        self.set_status(f"Foaia de titlu {verb}: {os.path.basename(out)}", kind="success",
-                        changes=["documentul cu foaia de titlu e selectat pentru curățare"])
-        self._refresh_buttons()
+            visible = self.root.winfo_viewable() and self.root.focus_displayof() is not None
+        except (tk.TclError, KeyError):
+            visible = False
+        if visible:
+            return None
+        return Toast(self.root, self.fonts, title, text, actions)
 
     # ------------------------------------------------------------ actualizări
     def start_update_check(self):
@@ -850,18 +545,48 @@ class DocxCleanApp:
         if not found:
             return
         version, url = found
+        self.update_info = found
         self.update_btn.configure(text=f"Versiune nouă: {version}",
                                   command=lambda: webbrowser.open(url))
         self.update_btn.pack(side="right", padx=(0, 8))
+        self.refresh_pages("home")
 
-    # ------------------------------------------------------------ rezultat
+    # ------------------------------------------------------------ fișiere rezultat
+    def open_path(self, path):
+        if path and os.path.exists(path):
+            os.startfile(path)   # Word pentru .docx, browserul pentru .html
+
     def open_document(self):
-        path = self.last_output
-        if path and os.path.isfile(path):
-            os.startfile(path)  # deschide în Word (aplicația implicită pentru .docx)
+        self.open_path(self.last_output)
 
-    def open_result(self):
-        path = self.last_output
-        if path and os.path.isfile(path):
+    def show_in_folder(self, path):
+        if path and os.path.exists(path):
             # listă de argumente: fără interpretarea ghilimelelor din nume de fișier
             subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
+
+    def open_result(self):
+        self.show_in_folder(self.last_output)
+
+    # ------------------------------------------------------------ fereastra mini și tava
+    def open_mini(self):
+        from .mini import MiniWindow
+        if self.mini is None or not self.mini.alive():
+            self.mini = MiniWindow(self)
+        self.mini.show()
+        return self.mini
+
+    def hide_to_tray(self):
+        from .tray import TrayIcon
+        if self.tray is None:
+            self.tray = TrayIcon(self)
+        self.root.withdraw()
+
+    def restore(self):
+        self.root.deiconify()
+        self.root.lift()
+        self.root.focus_force()
+
+    def quit(self):
+        if self.tray is not None:
+            self.tray.remove()
+        self.root.destroy()

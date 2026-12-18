@@ -1,9 +1,9 @@
 """Punctul de intrare al interfeței grafice.
 
 Interfața stă în pachetul ui/: theme.py (culori, fonturi, butoane),
-main_window.py (fereastra principală), settings_window.py („Setări”),
-dialogs.py (raportul AI, foaia de titlu). Aici rămân main() și numele
-importate de main.py și de teste.
+main_window.py (fereastra și coada de lucru), pages/ (paginile), mini.py
+și tray.py (fereastra mini, tava). Aici rămân main() și numele importate de
+main.py și de teste.
 """
 
 import os
@@ -42,11 +42,24 @@ def _resource_path(name: str):
     return path if os.path.exists(path) else None
 
 
+ACTIONS = {"--clean": "clean", "--check": "check", "--title": "title"}
+
+
+def parse_args(argv):
+    """Opțiunile din meniul Explorer și din pornirea cu Windows:
+    --clean/--check/--title <fișier>, --tray (pornire ascunsă), --mini."""
+    action = next((ACTIONS[a] for a in argv if a in ACTIONS), None)
+    flags = {a for a in argv if a.startswith("--")}
+    paths = [a for a in argv if not a.startswith("--") and os.path.exists(a)]
+    return action, "--tray" in flags, "--mini" in flags, paths
+
+
 def main(argv=None):
-    """argv: căi primite din linia de comandă sau din meniul Explorer
-    „Curăță cu DocxClean MD” (instalatorul trimite fișierul ca argument)."""
+    """argv: căile și opțiunile primite din linia de comandă, din meniul
+    Explorer sau din pornirea cu Windows."""
     setup_logging()
     log.info("Pornire DocxClean MD %s", __version__)
+    action, tray, mini, raw_paths = parse_args(sys.argv[1:] if argv is None else argv)
     root = DndCTk()
     icon = _resource_path("icon.ico")
     if icon:
@@ -56,8 +69,20 @@ def main(argv=None):
             log.warning("Iconul nu s-a încărcat: %s", icon, exc_info=True)
     app = DocxCleanApp(root)
     app.start_update_check()
-    paths, _skipped = expand_input_paths(
-        [p for p in (sys.argv[1:] if argv is None else argv) if os.path.exists(p)])
+    from .ui.mini import FolderWatch
+    FolderWatch.apply(app)
+    paths, _skipped = expand_input_paths(raw_paths)
     if paths:
         app._set_files(paths)
+        if action in ("clean", "check"):
+            app.show_page(action)
+            (app.start_clean if action == "clean" else app.start_check)(paths)
+        elif action == "title":
+            app.show_page("title")
+        else:
+            app.show_page("check" if app.settings.get("page") == "check" else "clean")
+    if tray:
+        root.after(50, app.hide_to_tray)
+    elif mini:
+        root.after(50, lambda: (app.hide_to_tray(), app.open_mini()))
     root.mainloop()

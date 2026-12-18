@@ -1,15 +1,18 @@
-"""Ferestrele secundare: raportul scanării AI și foaia de titlu."""
+"""Ferestrele secundare: raportul scanării AI."""
 
 import os
+import queue
+import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
-from ..config import TITLE_FIELDS, log
-from ..title_page import title_page_lines
+from ..ai_traces import format_ai_scan_report, scan_ai_traces
+from ..batch import friendly_error
+from ..config import log
 from . import theme
-from .theme import C, PAD, RADIUS_PANEL, button, entry, label
+from .theme import C, PAD, button, label
 
 # nivelul de risc al scanării: cod verdict -> (titlu, culoare)
 VERDICT_LEVELS = {
@@ -86,11 +89,11 @@ def open_scan_dialog(app, report, report_text):
         copy_btn.configure(text="Copiat")
 
     def _save_report():
-        initial = (os.path.splitext(os.path.basename(app.file_path or "document.docx"))[0]
+        initial = (os.path.splitext(os.path.basename(report.get("path") or "document.docx"))[0]
                    + "_raport_ai.txt")
         path = filedialog.asksaveasfilename(
             parent=dlg, title="Salvează raportul AI", initialfile=initial,
-            initialdir=os.path.dirname(app.file_path or ""),
+            initialdir=os.path.dirname(report.get("path") or ""),
             defaultextension=".txt", filetypes=[("Fișier text", "*.txt")])
         if path:
             try:
@@ -106,7 +109,7 @@ def open_scan_dialog(app, report, report_text):
     button(btns, fonts, "Salvează .txt", _save_report).pack(side="left", padx=(8, 0))
 
     box = ctk.CTkTextbox(dlg, fg_color=C["surface"], border_width=0, wrap="word",
-                         text_color=C["text"], font=fonts.mono, corner_radius=RADIUS_PANEL)
+                         text_color=C["text"], font=fonts.mono, corner_radius=theme.RADIUS_PANEL)
 
     def _toggle_details():
         if box.winfo_ismapped():
@@ -123,76 +126,37 @@ def open_scan_dialog(app, report, report_text):
     return dlg
 
 
-def open_title_dialog(app):
-    """Formularul foii de titlu. Valorile implicite vin din Setări, fila „Titlu”;
-    ultimele valori introduse se țin minte acolo (fără Nota)."""
-    fonts = app.fonts
-    saved = app.settings.get("title")
-    dlg, close = make_dialog(app.root, "Foaia de titlu", "900x660", (720, 500))
-    dlg.grid_columnconfigure(0, weight=1)
-    dlg.grid_columnconfigure(1, weight=1)
-    dlg.grid_rowconfigure(1, weight=1)
+def start_scan(app, path):
+    """Scanarea urmelor AI pe un fir separat; raportul se deschide în dialog."""
+    results = queue.Queue()
+    app.set_status(f"Se scanează {os.path.basename(path)}...")
 
-    label(dlg, fonts, "Foaia de titlu", kind="title").grid(
-        row=0, column=0, sticky="w", padx=PAD, pady=(PAD, 8))
+    def worker():
+        try:
+            report = scan_ai_traces(path)
+            try:
+                text = format_ai_scan_report(report)
+            except Exception:
+                log.exception("Formatarea raportului a eșuat")
+                text = str(report)
+            report["path"] = path
+            results.put((True, report, text))
+        except Exception as e:
+            log.exception("Scanarea a eșuat: %s", path)
+            results.put((False, friendly_error(e), ""))
 
-    form = ctk.CTkScrollableFrame(dlg, fg_color="transparent")
-    form.grid(row=1, column=0, sticky="nsew", padx=(PAD, 8))
-
-    # previzualizare: aceleași rânduri ca în document (title_page_lines)
-    page = ctk.CTkFrame(dlg, fg_color=C["surface"], corner_radius=4)
-    page.grid(row=1, column=1, sticky="nsew", padx=(8, PAD))
-    label(page, fonts, "Previzualizare", kind="small").pack(anchor="w", padx=12, pady=(8, 0))
-    preview = ctk.CTkLabel(page, text="", justify="center", text_color=C["text"],
-                           font=ctk.CTkFont(family="Times New Roman", size=11, weight="bold"))
-    preview.pack(expand=True, fill="both", padx=12, pady=12)
-
-    entries = {}
-    for key, text, default, req in TITLE_FIELDS:
-        label(form, fonts, text + (" *" if req else ""), kind="small").pack(fill="x", pady=(8, 2))
-        ent = entry(form, fonts)
-        value = saved.get(key) if key != "nota" else None
-        ent.insert(0, str(value or default))
-        ent.pack(fill="x", padx=(0, 8))
-        ent.bind("<KeyRelease>", lambda e: _update_preview())
-        entries[key] = ent
-
-    err = ctk.CTkLabel(dlg, text="", font=fonts.small, text_color=C["danger"],
-                       anchor="w", justify="left")
-    err.grid(row=2, column=0, columnspan=2, sticky="ew", padx=PAD, pady=(8, 0))
-    btns = ctk.CTkFrame(dlg, fg_color="transparent")
-    btns.grid(row=3, column=0, columnspan=2, sticky="ew", padx=PAD, pady=(8, PAD))
-
-    def _values():
-        return {key: entries[key].get().strip() for key, *_ in TITLE_FIELDS}
-
-    def _update_preview():
-        lines = title_page_lines(_values())
-        # rândurile goale consecutive se comprimă, ca să încapă în panou
-        compact = []
-        for line in lines:
-            if line or (compact and compact[-1]):
-                compact.append(line)
-        preview.configure(text="\n".join(compact))
-
-    def on_ok(_event=None):
-        values, missing = _values(), []
-        for key, text, _default, req in TITLE_FIELDS:
-            if req and not values[key]:
-                entries[key].configure(border_color=C["danger"])
-                missing.append(text)
-            else:
-                entries[key].configure(border_color=C["border_ctrl"])
-        if missing:
-            err.configure(text="Completează câmpurile obligatorii: " + ", ".join(missing))
+    def poll():
+        try:
+            ok, payload, text = results.get_nowait()
+        except queue.Empty:
+            app.root.after(100, poll)
             return
-        app.settings.set("title", {k: v for k, v in values.items() if k != "nota"})
-        close()
-        app.generate_title(values)
+        if not ok:
+            app.set_status(str(payload), kind="error")
+            return
+        title, _color = verdict(payload)
+        app.set_status(f"Scanare: {title.lower()}.")
+        open_scan_dialog(app, payload, text)
 
-    button(btns, fonts, "Inserează foaia de titlu", on_ok, kind="primary",
-           height=36).pack(side="right")
-    button(btns, fonts, "Renunță", close).pack(side="right", padx=(0, 8))
-    dlg.bind("<Return>", on_ok)
-    _update_preview()
-    return dlg
+    threading.Thread(target=worker, daemon=True).start()
+    app.root.after(100, poll)

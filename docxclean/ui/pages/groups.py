@@ -1,0 +1,330 @@
+"""Pagina „Grupe”: grupe, studenți și folderul fiecărui student cu lucrările lui.
+
+Pe grupă: matricea textului comun dintre ultimele lucrări ale studenților.
+Pe student: toate lucrările cu verdictul verificării, lucrările scrise în alt
+stil decât restul și compararea ultimelor două versiuni.
+"""
+
+import os
+from tkinter import filedialog
+
+import customtkinter as ctk
+
+from ... import groups as G
+from ...compare import compare_group, compare_versions
+from ...mistake_finder import check_file
+from ...readers import CHECK_EXTS
+from .. import theme
+from ..theme import C, PAD_PAGE, entry, label
+from ..widgets import card, empty_state, icon_button, page_title
+from .base import Page
+from .compare import matrix_grid
+from .documents import CHECK_STEPS, RISK
+
+
+def report_text(report) -> str:
+    return " ".join(p["text"] for p in report.get("paragraphs", []))
+
+
+class GroupsPage(Page):
+    scroll = False
+
+    def build(self):
+        self.group = None
+        self.student = None
+        self.matrix = {}          # grupă -> {(a, b): procent}
+        self.frame.grid_columnconfigure(2, weight=1)
+        self.frame.grid_rowconfigure(1, weight=1)
+        top = ctk.CTkFrame(self.frame, fg_color="transparent")
+        top.grid(row=0, column=0, columnspan=3, sticky="ew")
+        head = page_title(top, self.fonts, "Grupe")
+        self.root_label = label(top, self.fonts, "", kind="small")
+        self.root_label.pack(fill="x", padx=PAD_PAGE, pady=(0, 8))
+        icon_button(head, self.fonts, "Schimbă folderul", self.choose_root, "folder").pack(
+            side="right")
+        icon_button(head, self.fonts, "Deschide în Explorer", self.open_root, "open").pack(
+            side="right", padx=(0, 6))
+        self.groups_col = self._column(0, "Grupe", "Grupă nouă", self.add_group)
+        self.students_col = self._column(1, "Studenți", "Student nou", self.add_student)
+        self.detail = ctk.CTkScrollableFrame(self.frame, fg_color="transparent", corner_radius=0)
+        self.detail.grid(row=1, column=2, sticky="nsew", padx=(0, PAD_PAGE))
+
+    @property
+    def root(self):
+        return self.settings.get("groups_dir") or G.default_root()
+
+    def _column(self, col, title, add_text, add_command):
+        box = ctk.CTkFrame(self.frame, fg_color=C["surface"], corner_radius=theme.RADIUS_PANEL,
+                           border_width=1, border_color=C["border"], width=220)
+        box.grid(row=1, column=col, sticky="ns", padx=(PAD_PAGE if col == 0 else 0, 8),
+                 pady=(0, PAD_PAGE))
+        box.grid_propagate(False)
+        box.pack_propagate(False)
+        label(box, self.fonts, title, kind="strong").pack(fill="x", padx=12, pady=(10, 4))
+        new = ctk.CTkFrame(box, fg_color="transparent")
+        new.pack(side="bottom", fill="x", padx=8, pady=8)
+        field = entry(new, self.fonts, width=120, placeholder=add_text)
+        field.pack(side="left", fill="x", expand=True)
+        field.bind("<Return>", lambda e: add_command(field))
+        icon_button(new, self.fonts, "", lambda: add_command(field), "add", width=34).pack(
+            side="right", padx=(6, 0))
+        box.error = ctk.CTkLabel(box, text="", font=self.fonts.small, text_color=C["danger"],
+                                 anchor="w")
+        box.error.pack(side="bottom", fill="x", padx=12)
+        box.list = ctk.CTkScrollableFrame(box, fg_color="transparent", corner_radius=0)
+        box.list.pack(fill="both", expand=True, padx=4)
+        return box
+
+    def _item(self, parent, text, selected, command, name):
+        from ..icons import icon
+        btn = ctk.CTkButton(parent, text=text, anchor="w", image=icon(name, 16), compound="left",
+                            font=self.fonts.body, height=32, corner_radius=theme.RADIUS_CTRL,
+                            fg_color=C["surface_alt"] if selected else "transparent",
+                            hover_color=C["surface_alt"], text_color=C["text"], command=command)
+        btn.pack(fill="x", pady=1)
+        return btn
+
+    # ---- date
+    def refresh(self):
+        self.root_label.configure(text=f"Folderul grupelor: {self.root}")
+        groups = G.list_groups(self.root)
+        if self.group not in groups:
+            self.group, self.student = (groups[0] if groups else None), None
+        self.clear(self.groups_col.list)
+        for g in groups:
+            self._item(self.groups_col.list, g, g == self.group and not self.student,
+                       lambda g=g: self.pick(g, None), "group")
+        self.clear(self.students_col.list)
+        students = G.list_students(self.root, self.group) if self.group else []
+        if self.student not in students:
+            self.student = None
+        for s in students:
+            self._item(self.students_col.list, s, s == self.student,
+                       lambda s=s: self.pick(self.group, s), "person")
+        self.clear(self.detail)
+        if not groups:
+            empty_state(self.detail, self.fonts, "Nicio grupă încă",
+                        "Scrie numele grupei în stânga jos (de exemplu TI-2241), apoi adaugă "
+                        "studenții. Fiecare student are folderul lui cu lucrările.")
+        elif self.student:
+            self.show_student()
+        else:
+            self.show_group()
+
+    def pick(self, group, student):
+        self.group, self.student = group, student
+        self.refresh()
+
+    def add_group(self, field):
+        try:
+            path = G.create_group(self.root, field.get())
+        except (ValueError, OSError) as e:
+            self.groups_col.error.configure(text=str(e))
+            return
+        self.groups_col.error.configure(text="")
+        field.delete(0, "end")
+        if not self.settings.get("groups_dir"):
+            self.settings.set("groups_dir", self.root)
+        self.pick(os.path.basename(path), None)
+
+    def add_student(self, field):
+        if not self.group:
+            self.students_col.error.configure(text="Alege întâi grupa.")
+            return
+        try:
+            path = G.create_student(self.root, self.group, field.get())
+        except (ValueError, OSError) as e:
+            self.students_col.error.configure(text=str(e))
+            return
+        self.students_col.error.configure(text="")
+        field.delete(0, "end")
+        self.pick(self.group, os.path.basename(path))
+
+    def choose_root(self):
+        folder = filedialog.askdirectory(title="Folderul în care stau grupele")
+        if folder:
+            self.settings.set("groups_dir", os.path.normpath(folder))
+            self.group = self.student = None
+            self.refresh()
+
+    def open_root(self):
+        os.makedirs(self.root, exist_ok=True)
+        self.app.open_path(self.root)
+
+    # ---- grupa
+    def show_group(self):
+        box = self.detail
+        latest = G.latest_per_student(self.root, self.group)
+        students = G.list_students(self.root, self.group)
+        page_head = ctk.CTkFrame(box, fg_color="transparent")
+        page_head.pack(fill="x", pady=(0, 8))
+        label(page_head, self.fonts, self.group, kind="title").pack(side="left")
+        icon_button(page_head, self.fonts, "Verifică tot", self.check_group, "check",
+                    kind="primary").pack(side="right")
+        icon_button(page_head, self.fonts, "Compară lucrările", self.compare_group,
+                    "compare").pack(side="right", padx=(0, 6))
+        label(box, self.fonts, f"{len(students)} studenți, {len(latest)} cu lucrări. Compararea "
+              "ia ultima lucrare a fiecăruia.", kind="small").pack(fill="x")
+        shares = self.matrix.get(self.group)
+        if shares and len(latest) >= 2:
+            names = sorted(latest)
+            label(box, self.fonts, "Text comun între studenți", kind="strong").pack(
+                fill="x", pady=(16, 6))
+            matrix_grid(box, self.fonts, names, shares,
+                        lambda a, b: self.open_pair(latest[a], latest[b])).pack(fill="x")
+        elif len(latest) >= 2:
+            label(box, self.fonts, "Apasă „Compară lucrările” ca să vezi matricea.",
+                  kind="small").pack(fill="x", pady=(12, 0))
+        label(box, self.fonts, "Studenți", kind="strong").pack(fill="x", pady=(16, 6))
+        for student in students:
+            folder = G.student_dir(self.root, self.group, student)
+            docs = G.documents(folder)
+            sub = "fără lucrări" if not docs else f"{len(docs)} lucrări, ultima: " \
+                f"{os.path.basename(docs[0])}"
+            saved = G.result_for(folder, docs[0]) if docs else None
+            row = card(box, self.fonts, student, sub, icon_name="person", pack=False)
+            row.pack(fill="x", pady=(0, 4))
+            if saved:
+                text, color, _r = RISK.get(saved["verdict_code"], RISK["none"])
+                ctk.CTkLabel(row.right, text=text, font=self.fonts.small,
+                             text_color=C[color]).pack(side="left", padx=(0, 8))
+            icon_button(row.right, self.fonts, "Deschide", lambda s=student: self.pick(self.group, s),
+                        height=28).pack(side="left")
+
+    def check_group(self):
+        latest = G.latest_per_student(self.root, self.group)
+        self._check({G.student_dir(self.root, self.group, s): [p] for s, p in latest.items()})
+
+    def compare_group(self):
+        latest = G.latest_per_student(self.root, self.group)
+        if len(latest) < 2:
+            self.app.set_status("Trebuie cel puțin doi studenți cu lucrări.", kind="warning")
+            return
+        group = self.group
+
+        def work(_path, progress):
+            progress("compare")
+            return compare_group(list(latest.values()))
+
+        def finish(job):
+            if job.outputs:
+                self.matrix[group] = G.matrix(job.outputs[0]["pairs"], latest)
+                self.app.set_status(f"Grupa {group}: matricea e gata.", kind="success")
+            self.app.show_page("groups")
+
+        self.app.enqueue("compare", f"Comparare: grupa {group}", [next(iter(latest.values()))],
+                         work, [("compare", "Compar lucrările")], finish)
+
+    def open_pair(self, a, b):
+        from ...compare import write_group_report
+        path, _r = write_group_report([a, b], os.path.dirname(a))
+        self.app.open_path(path)
+
+    # ---- studentul
+    def show_student(self):
+        box = self.detail
+        folder = G.student_dir(self.root, self.group, self.student)
+        docs = G.documents(folder)
+        head = ctk.CTkFrame(box, fg_color="transparent")
+        head.pack(fill="x", pady=(0, 4))
+        label(head, self.fonts, self.student, kind="title").pack(side="left")
+        icon_button(head, self.fonts, "Verifică tot", lambda: self._check({folder: docs}),
+                    "check", kind="primary").pack(side="right")
+        icon_button(head, self.fonts, "Adaugă lucrări", lambda: self.add_docs(folder),
+                    "add").pack(side="right", padx=(0, 6))
+        bar = ctk.CTkFrame(box, fg_color="transparent")
+        bar.pack(fill="x", pady=(0, 8))
+        label(bar, self.fonts, f"Grupa {self.group} · {len(docs)} lucrări", kind="small").pack(
+            side="left")
+        icon_button(bar, self.fonts, "Folderul studentului", lambda: self.app.open_path(folder),
+                    "folder", kind="link").pack(side="right")
+        if len(docs) >= 2:
+            icon_button(bar, self.fonts, "Compară ultimele două", lambda: self.versions(docs[:2]),
+                        "sync", kind="link").pack(side="right", padx=(0, 6))
+        if not docs:
+            empty_state(box, self.fonts, "Nicio lucrare",
+                        "Adaugă lucrările studentului: se copiază în folderul lui. Poți trage "
+                        "fișierele și direct în folder din Explorer.",
+                        ("Adaugă lucrări", lambda: self.add_docs(folder), "add"))
+            return
+        saved = {p: G.result_for(folder, p) for p in docs}
+        outliers = G.style_outliers({p: (r or {}).get("style") for p, r in saved.items()})
+        for path in docs:
+            result = saved[path]
+            from datetime import datetime
+            when = datetime.fromtimestamp(os.path.getmtime(path))
+            sub = when.strftime("%d.%m.%Y")
+            if path in outliers:
+                sub += " · stil diferit de celelalte lucrări ale studentului"
+            row = card(box, self.fonts, os.path.basename(path), sub, icon_name="doc", pack=False)
+            row.pack(fill="x", pady=(0, 4))
+            if path in outliers:
+                row.sub.configure(text_color=C["warning"])
+            if result:
+                text, color, _r = RISK.get(result["verdict_code"], RISK["none"])
+                ctk.CTkLabel(row.right, text=f"{text} · {result['total']} locuri",
+                             font=self.fonts.small, text_color=C[color]).pack(side="left",
+                                                                              padx=(0, 8))
+                if result.get("html_path") and os.path.isfile(result["html_path"]):
+                    icon_button(row.right, self.fonts, "Raport",
+                                lambda h=result["html_path"]: self.app.open_path(h),
+                                height=28).pack(side="left", padx=(0, 6))
+            else:
+                icon_button(row.right, self.fonts, "Verifică",
+                            lambda p=path: self._check({folder: [p]}), height=28).pack(
+                    side="left", padx=(0, 6))
+            icon_button(row.right, self.fonts, "Deschide", lambda p=path: self.app.open_path(p),
+                        height=28).pack(side="left")
+        label(box, self.fonts, "„Stil diferit” compară lungimea propozițiilor și a cuvintelor "
+              "și varietatea vocabularului cu celelalte lucrări ale aceluiași student "
+              "(de la trei lucrări verificate). E un semn de verificat, nu o dovadă.",
+              kind="small", wraplength=560).pack(fill="x", pady=(8, 0))
+
+    def add_docs(self, folder):
+        exts = " ".join(f"*{e}" for e in sorted(CHECK_EXTS))
+        paths = filedialog.askopenfilenames(title="Lucrările studentului",
+                                            filetypes=[("Documente", exts)])
+        if paths:
+            G.add_documents(folder, paths)
+            self.refresh()
+
+    def _check(self, by_folder):
+        pairs = [(folder, p) for folder, paths in by_folder.items() for p in paths]
+        if not pairs:
+            return
+        kinds = list(self.settings.get("finder", "kinds"))
+        phrases = list(self.settings.get("rules", "phrases"))
+        folder_of = {p: f for f, p in pairs}
+
+        def work(path, progress):
+            progress("check")
+            report = check_file(path, kinds=kinds, phrases=phrases)
+            report["style"] = G.style_metrics(report_text(report))
+            G.save_result(folder_of[path], path, report)
+            return report
+
+        def finish(job):
+            n = len(job.outputs)
+            self.app.set_status(f"Am verificat {n} lucrări.", kind="success" if n else "error")
+            self.app.record("check", job.paths, [r["html_path"] for r in job.outputs],
+                            self.app.status.cget("text"))
+            self.app.show_page("groups")
+
+        self.app.enqueue("check", f"Verificare: {self.student or self.group}",
+                         [p for _f, p in pairs], work, CHECK_STEPS, finish)
+
+    def versions(self, docs):
+        new, old = docs[0], docs[1]
+
+        def work(_path, progress):
+            progress("compare")
+            return compare_versions(old, new, "")
+
+        def finish(job):
+            if job.outputs:
+                self.app.open_path(job.outputs[0]["path"])
+                self.app.set_status(f"Salvat: {os.path.basename(job.outputs[0]['path'])}",
+                                    kind="success")
+
+        self.app.enqueue("versions", "Comparare versiuni", [new], work,
+                         [("compare", "Compar versiunile")], finish)
