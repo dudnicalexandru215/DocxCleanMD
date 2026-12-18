@@ -48,7 +48,8 @@ const ready = init().catch((err) => {
 });
 
 // funcțiile din docxclean/web_api.py pe care le poate cere pagina
-const API = new Set(["clean", "scan", "check", "title", "title_fields"]);
+const API = new Set(["clean", "scan", "check", "title", "title_fields", "profiles",
+  "compare_group", "compare_versions"]);
 
 function runPython(name, args) {
   const fn = pyodide.globals.get("web_api")[name];
@@ -71,14 +72,24 @@ self.onmessage = async (event) => {
   await ready;
   if (!API.has(msg.type)) return;
   let inPath = null;
+  const many = [];
   if (msg.bytes) {
     inPath = `/tmp/in/${msg.name}`;
     pyodide.FS.mkdirTree("/tmp/in");
     pyodide.FS.writeFile(inPath, new Uint8Array(msg.bytes));
   }
+  // comparările primesc mai multe fișiere; fiecare în dosarul lui, ca două
+  // lucrări cu același nume să nu se suprascrie
+  for (const [i, f] of (msg.files || []).entries()) {
+    const dir = `/tmp/in/${msg.id}-${i}`;
+    pyodide.FS.mkdirTree(dir);
+    pyodide.FS.writeFile(`${dir}/${f.name}`, new Uint8Array(f.bytes));
+    many.push(`${dir}/${f.name}`);
+  }
   try {
     const args = [];
     if (inPath) args.push(inPath);
+    if (many.length) args.push(JSON.stringify(many));
     if (msg.options !== undefined) args.push(JSON.stringify(msg.options));
     if (msg.type === "clean") {
       args.push((step, label) => send("progress", { id: msg.id, step, label }));
@@ -101,5 +112,9 @@ self.onmessage = async (event) => {
     send("error", { id: msg.id, text: "Nu am putut procesa documentul. Încearcă din nou." });
   } finally {
     if (inPath) pyodide.FS.unlink(inPath);
+    for (const path of many) {
+      pyodide.FS.unlink(path);
+      pyodide.FS.rmdir(path.slice(0, path.lastIndexOf("/")));
+    }
   }
 };

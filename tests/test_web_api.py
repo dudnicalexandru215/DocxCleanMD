@@ -77,3 +77,62 @@ def test_title_requires_mandatory_fields_and_then_adds_page(tmp_path):
     values = {f["key"]: f["default"] or "Test" for f in fields}
     result = json.loads(title(path, json.dumps(values)))
     assert "error" not in result and os.path.isfile(result["out_path"])
+
+
+def test_profiles_list_builtin_and_limits():
+    from docxclean.web_api import profiles
+    data = json.loads(profiles())
+    assert {p["id"] for p in data["builtin"]} >= {"ctf", "universal"}
+    assert data["default"] in {p["id"] for p in data["builtin"]}
+    assert data["limits"]["size"][0] < data["limits"]["size"][1]
+
+
+def test_clean_uses_custom_profile_from_phone_settings(tmp_path):
+    from docx import Document
+    from docx.shared import Mm
+    custom = {"id": "custom", "name": "Propriu", "margin_left": 40, "margin_right": 10,
+              "margin_top": 20, "margin_bottom": 20}
+    result = json.loads(clean(_copy(tmp_path), json.dumps({"profile": custom, "toc": False})))
+    section = Document(result["out_path"]).sections[0]
+    assert abs(section.left_margin - Mm(40)) < Mm(1)
+    assert abs(section.right_margin - Mm(10)) < Mm(1)
+
+
+def test_clean_accepts_text_files(tmp_path):
+    src = tmp_path / "notite.md"
+    src.write_text("# Introducere\n\nUn paragraf scurt despre proiect.\n", encoding="utf-8")
+    result = json.loads(clean(str(src), "{}"))
+    assert "error" not in result
+    assert result["out_name"].endswith(".docx")
+
+
+def test_check_text_file_skips_generator_fingerprint(tmp_path):
+    from docxclean.web_api import check
+    src = tmp_path / "lucrare.txt"
+    src.write_text("Este important de menționat că acest proiect este unul vast.\n", encoding="utf-8")
+    result = json.loads(check(str(src), json.dumps({"kinds": ["ai_style"]})))
+    assert result["verdict_code"] == "na"
+    assert set(result["counts"]) <= {"ai_style"}
+
+
+def test_compare_group_and_versions_from_phone(tmp_path):
+    from docxclean.web_api import compare_group, compare_versions
+    same = ("Rețelele de calculatoare permit schimbul de date între dispozitive aflate "
+            "la distanță prin protocoale standardizate și echipamente dedicate.\n")
+    a = tmp_path / "a.txt"
+    b = tmp_path / "b.txt"
+    a.write_text(same + "Prima lucrare are și o concluzie proprie despre subiect.\n", encoding="utf-8")
+    b.write_text(same + "A doua lucrare vorbește despre altceva în final.\n", encoding="utf-8")
+    group = json.loads(compare_group(json.dumps([str(a), str(b)])))
+    assert group["pairs"][0]["share"] > 30
+    assert "<mark" in group["html"]
+
+    old = _copy(tmp_path)
+    new = tmp_path / "nou.docx"
+    from docx import Document
+    doc = Document(old)
+    doc.add_paragraph("Un paragraf nou adăugat la sfârșit.")
+    doc.save(new)
+    versions = json.loads(compare_versions(json.dumps([old, str(new)])))
+    assert versions["inserted"] > 0
+    assert os.path.isfile(versions["out_path"])

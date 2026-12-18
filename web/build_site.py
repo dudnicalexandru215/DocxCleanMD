@@ -27,6 +27,7 @@ PYODIDE_CORE = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_st
                 "pyodide-lock.json"]
 PYODIDE_PACKAGES = ["lxml", "typing-extensions", "micropip"]
 DOWNLOAD_CACHE = os.path.join(WEB, ".cache", f"pyodide-{PYODIDE_VERSION}")
+FONTS = ["IBMPlexSans-Regular.ttf", "IBMPlexSans-SemiBold.ttf", "OFL.txt"]
 STATIC = ["index.html", "style.css", "app.js", "worker.js", "manifest.webmanifest"]
 # module care au nevoie de Tk sau de Windows: nu au sens în browser
 SKIP_MODULES = {"gui.py", "pdf_export.py"}
@@ -73,7 +74,10 @@ def main():
     for name in STATIC:
         shutil.copy(os.path.join(WEB, name), SITE)
     copy_pyodide(os.path.join(SITE, "pyodide"))
-
+    # același font ca la PC (cele două grosimi din style.css) și licența lui
+    os.makedirs(os.path.join(SITE, "fonts"))
+    for name in FONTS:
+        shutil.copy(os.path.join(ROOT, "assets", "fonts", name), os.path.join(SITE, "fonts"))
 
     icon = Image.open(os.path.join(ROOT, "assets", "icon.png")).convert("RGBA")
     for size in (192, 512):
