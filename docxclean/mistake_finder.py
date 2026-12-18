@@ -162,6 +162,20 @@ def _text_marks(text: str, is_code: bool = False) -> list:
     return marks
 
 
+def _phrase_marks(text: str, phrases) -> list:
+    """Expresiile din lista proprie (pagina „Reguli”), fără să conteze literele mari."""
+    marks = []
+    low = text.lower()
+    for item in phrases or ():
+        needle = item["text"].lower()
+        start = low.find(needle)
+        while start != -1:
+            marks.append({"start": start, "end": start + len(needle), "kind": item["kind"],
+                          "message": f"expresie din lista ta: „{item['text']}”"})
+            start = low.find(needle, start + len(needle))
+    return marks
+
+
 def _dominant(values: Counter):
     return values.most_common(1)[0][0] if values else None
 
@@ -273,11 +287,12 @@ def _layout(doc) -> list:
     return blocks
 
 
-def find_mistakes(doc, kinds=None, fingerprint=True) -> dict:
+def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None) -> dict:
     """Raportul Mistake-Finder pentru un document deschis. Documentul nu se schimbă.
     kinds: tipurile de semne căutate (din Setări, fila „Verificare”); implicit toate.
     fingerprint=False pentru documente făcute de noi din .pdf, .txt etc.: amprenta
-    .docx-ului ar descrie conversia, nu lucrarea."""
+    .docx-ului ar descrie conversia, nu lucrarea.
+    phrases: expresiile proprii [{"text", "kind"}] din pagina „Reguli”."""
     wanted = set(KINDS) if kinds is None else set(kinds) & set(KINDS)
     paragraphs = []
     for index, (para, in_table) in enumerate(_body_paragraphs(doc)):
@@ -294,6 +309,8 @@ def find_mistakes(doc, kinds=None, fingerprint=True) -> dict:
     for item in paragraphs:
         marks = _text_marks(item["text"], item["code"]) + copies.get(item["index"], []) \
             + _link_marks(doc, item["para"]._p, item["runs"])
+        if not item["code"]:
+            marks += _phrase_marks(item["text"], phrases)
         marks = _merge([m for m in marks if m["kind"] in wanted])
         for m in marks:
             number += 1
@@ -317,7 +334,21 @@ def find_mistakes(doc, kinds=None, fingerprint=True) -> dict:
         "points": fp.get("effective_points", fp.get("overall_points", 0)),
         "words": scan.get("words", 0),
         "notes": [i["message"] for i in check_compliance(doc)],
+        "teacher_notes": [],
     }
+
+
+def renumber(report: dict) -> dict:
+    """După ce profesorul ignoră locuri în vizualizator: numerele și totalurile din nou."""
+    counts = Counter()
+    number = 0
+    for p in report["paragraphs"]:
+        for m in p["marks"]:
+            number += 1
+            m["n"] = number
+            counts[m["kind"]] += 1
+    report["counts"], report["total"] = dict(counts), number
+    return report
 
 
 # ---------------------------------------------------------------------------
@@ -454,6 +485,8 @@ def render_html(report: dict, title: str) -> str:
                          f'{html.escape(m["message"])} <span class="muted">„{html.escape(fragment)}”'
                          f'</span></li>')
     notes = "".join(f"<li>{html.escape(n)}</li>" for n in report["notes"])
+    teacher = "".join(f"<li>{html.escape(n)}</li>" for n in report.get("teacher_notes", []))
+    teacher = f"<h2>Observațiile profesorului</h2><ul>{teacher}</ul>" if teacher else ""
     return f"""<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -478,6 +511,7 @@ def render_html(report: dict, title: str) -> str:
   <ol>{"".join(items) or "<li>Nicio problemă găsită în text.</li>"}</ol>
   <h2>Structura lucrării</h2>
   <ul>{notes or "<li>Nicio problemă de structură.</li>"}</ul>
+  {teacher}
 </section>
 </body>
 </html>
@@ -552,14 +586,14 @@ def _free_path(path: str) -> str:
     raise PermissionError(f"Nu pot salva {path}: fișierul este deschis în alt program.")
 
 
-def check_file(src_path: str, kinds=None, out_dir: str = "") -> dict:
+def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None) -> dict:
     """Verifică un document și salvează <nume>_Verificare.html și .docx lângă
     el sau în out_dir (folderul pentru rezultate din Setări)."""
     from .readers import open_document
 
     doc = open_document(src_path, text_only=True)
     is_docx = os.path.splitext(src_path)[1].lower() == ".docx"
-    report = find_mistakes(doc, kinds, fingerprint=is_docx)
+    report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases)
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
         base = os.path.join(out_dir, os.path.splitext(os.path.basename(src_path))[0])
@@ -573,6 +607,27 @@ def check_file(src_path: str, kinds=None, out_dir: str = "") -> dict:
     docx_path = _free_path(base + "_Verificare.docx")
     doc.save(docx_path)
     report["html_path"], report["docx_path"] = html_path, docx_path
+    report["src_path"] = src_path
+    return report
+
+
+def rewrite_outputs(report: dict) -> dict:
+    """Rescrie raportul HTML și copia .docx după schimbările din vizualizator
+    (locuri ignorate, observații). Fișierele rămân pe aceleași căi."""
+    from .readers import open_document
+
+    renumber(report)
+    src = report["src_path"]
+    with open(report["html_path"], "w", encoding="utf-8") as f:
+        f.write(render_html(report, os.path.basename(src)))
+    doc = open_document(src, text_only=True)
+    annotate_docx(doc, report)
+    notes = report.get("teacher_notes") or []
+    if notes:
+        doc.add_paragraph("Observațiile profesorului").runs[0].bold = True
+        for note in notes:
+            doc.add_paragraph(note)
+    doc.save(report["docx_path"])
     return report
 
 

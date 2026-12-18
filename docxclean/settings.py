@@ -6,6 +6,8 @@ stricate se înlocuiesc cu cele implicite, deci programul pornește mereu.
 
 Forma 1 (până la 1.2.0) era un dicționar plat fără „version”: margin_preset,
 deep_ai, export_pdf, header_text, appearance, check_updates, title.
+Forma 3 (1.3.0) adaugă stilul ferestrei, paginile, regulile proprii,
+grupele, integrarea cu Windows și fereastra mini.
 """
 
 import copy
@@ -17,19 +19,30 @@ from .mistake_finder import KINDS
 from .pipeline import DEFAULT_SUFFIX, OutputOptions
 from .profiles import DEFAULT_PROFILE_ID, all_profiles, get_profile, profile_from_dict
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 APPEARANCES = ("light", "dark", "system")
-ACCENTS = ("verde", "albastru", "turcoaz", "grafit")
+ACCENTS = ("stil", "verde", "albastru", "turcoaz", "grafit")
+WINDOW_STYLES = ("win11", "win10", "win7", "xp")
+PAGES = ("home", "clean", "check", "compare", "groups", "title", "rules", "activity")
+MAX_RECENT = 10
 UI_SCALES = (1.0, 1.25, 1.5)
 MODES = ("clean", "check")
 
 DEFAULTS = {
     "version": SCHEMA_VERSION,
     "appearance": "light",
-    "accent": "verde",
+    "window_style": "win11",
+    "accent": "stil",
     "ui_scale": 1.0,
     "mode": "clean",
+    "page": "home",
+    "setup_done": False,
+    "recent": [],
+    "rules": {"phrases": []},
+    "groups_dir": "",
+    "mini": {"topmost": True, "watch": False, "watch_folder": ""},
+    "notify": True,
     "profile": DEFAULT_PROFILE_ID,
     "custom_profiles": [],
     "clean": {"ai": True, "deep_ai": True, "rm": True, "toc": True, "pdf": False,
@@ -47,6 +60,20 @@ def _bool(value, default):
     return value if isinstance(value, bool) else default
 
 
+def clean_phrases(items) -> list:
+    """Expresiile proprii din Reguli: text nevid, tip cunoscut, fără dubluri."""
+    out, seen = [], set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        text = " ".join(str(item.get("text") or "").split())
+        kind = item.get("kind") if item.get("kind") in KINDS else "ai_style"
+        if text and text.lower() not in seen:
+            seen.add(text.lower())
+            out.append({"text": text, "kind": kind})
+    return out
+
+
 def migrate(raw) -> dict:
     """Orice conținut citit din fișier -> setări valide în forma curentă."""
     data = raw if isinstance(raw, dict) else {}
@@ -58,6 +85,9 @@ def migrate(raw) -> dict:
     s["check_updates"] = _bool(data.get("check_updates"), True)
     if isinstance(data.get("title"), dict):
         s["title"] = {k: str(v) for k, v in data["title"].items() if k in _TITLE_KEYS}
+
+    # cine are deja setări a folosit programul: fără expertul de la prima pornire
+    s["setup_done"] = _bool(data.get("setup_done"), bool(data))
 
     if old:
         if isinstance(data.get("margin_preset"), str):
@@ -72,6 +102,21 @@ def migrate(raw) -> dict:
             s["ui_scale"] = data["ui_scale"]
         if data.get("mode") in MODES:
             s["mode"] = data["mode"]
+        if data.get("window_style") in WINDOW_STYLES:
+            s["window_style"] = data["window_style"]
+        if data.get("page") in PAGES:
+            s["page"] = data["page"]
+        if isinstance(data.get("recent"), list):
+            s["recent"] = [str(p) for p in data["recent"] if isinstance(p, str)][:MAX_RECENT]
+        rules = data.get("rules") if isinstance(data.get("rules"), dict) else {}
+        if isinstance(rules.get("phrases"), list):
+            s["rules"]["phrases"] = clean_phrases(rules["phrases"])
+        s["groups_dir"] = str(data.get("groups_dir") or "")
+        mini = data.get("mini") if isinstance(data.get("mini"), dict) else {}
+        s["mini"]["topmost"] = _bool(mini.get("topmost"), True)
+        s["mini"]["watch"] = _bool(mini.get("watch"), False)
+        s["mini"]["watch_folder"] = str(mini.get("watch_folder") or "")
+        s["notify"] = _bool(data.get("notify"), True)
         if isinstance(data.get("profile"), str):
             s["profile"] = data["profile"]
         if isinstance(data.get("custom_profiles"), list):
@@ -148,6 +193,13 @@ class Settings:
                                         if p.get("id") != profile_id]
         if self.data["profile"] == profile_id:
             self.data["profile"] = DEFAULT_PROFILE_ID
+        self.save()
+
+    def add_recent(self, paths):
+        """Documentele deschise recent, cele noi primele (pagina Acasă)."""
+        recent = [p for p in paths if isinstance(p, str)]
+        recent += [p for p in self.data["recent"] if p not in recent]
+        self.data["recent"] = recent[:MAX_RECENT]
         self.save()
 
     def output_options(self) -> OutputOptions:

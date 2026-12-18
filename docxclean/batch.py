@@ -27,11 +27,14 @@ def friendly_error(exc: Exception) -> str:
             f"Detaliile tehnice sunt în jurnal: {log_file_path()}")
 
 
-def run_batch(paths, job, out_q, cancel: threading.Event):
+def run_batch(paths, job, out_q, cancel: threading.Event, pause: threading.Event = None):
     """job(path, progress) -> rezultat. progress(key) anunță pasul curent și
-    aruncă OperationCancelled dacă s-a cerut anularea."""
+    aruncă OperationCancelled dacă s-a cerut anularea. Cât timp `pause` e
+    setat, lucrul stă între pași (pagina Activitate, butonul „Pauză”)."""
     for idx, path in enumerate(paths):
         def progress(key, idx=idx):
+            while pause is not None and pause.is_set() and not cancel.is_set():
+                cancel.wait(0.2)
             if cancel.is_set():
                 raise OperationCancelled()
             out_q.put(("progress", idx, key))
@@ -47,8 +50,9 @@ def run_batch(paths, job, out_q, cancel: threading.Event):
     out_q.put(("finished", len(paths)))
 
 
-def start_batch(paths, job, out_q, cancel: threading.Event) -> threading.Thread:
-    thread = threading.Thread(target=run_batch, args=(list(paths), job, out_q, cancel),
+def start_batch(paths, job, out_q, cancel: threading.Event,
+                pause: threading.Event = None) -> threading.Thread:
+    thread = threading.Thread(target=run_batch, args=(list(paths), job, out_q, cancel, pause),
                               daemon=True)
     thread.start()
     return thread

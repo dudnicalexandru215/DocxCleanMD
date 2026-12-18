@@ -1,0 +1,182 @@
+"""Logica paginilor noi, fără ferestre: înainte/după, grupele și folderul
+studentului, istoricul, expresiile proprii, integrarea cu Windows, coada."""
+import os
+import sys
+import threading
+
+import pytest
+from docx import Document
+
+from docxclean import batch, groups, history, integration, review
+from docxclean.mistake_finder import _phrase_marks
+from docxclean.settings import Settings, clean_phrases
+
+
+def _doc(path, paragraphs):
+    doc = Document()
+    for text in paragraphs:
+        doc.add_paragraph(text)
+    doc.save(path)
+    return str(path)
+
+
+def _texts(path):
+    return [p.text for p in Document(path).paragraphs]
+
+
+# --- înainte și după -----------------------------------------------------------
+
+def test_review_pairs_a_changed_paragraph_inside_a_longer_block(tmp_path):
+    old = _doc(tmp_path / "a.docx", ["Titlu", "Text cu **bold** aici.", "Final"])
+    new = _doc(tmp_path / "b.docx", ["Titlu", "CUPRINS", "Text cu bold aici.", "Final"])
+    kinds = [(c["kind"], c["old"], c["new"]) for c in review.diff_documents(old, new)]
+    assert ("added", "", "CUPRINS") in kinds
+    assert ("changed", "Text cu **bold** aici.", "Text cu bold aici.") in kinds
+    assert not any(k == "removed" for k, _o, _n in kinds)
+
+
+def test_rejecting_every_change_restores_the_original_text(tmp_path):
+    original = ["Unu", "Doi **x**", "Trei", "Patru"]
+    old = _doc(tmp_path / "a.docx", original)
+    new = _doc(tmp_path / "b.docx", ["CUPRINS", "Unu", "Doi x", "Patru", "Cinci"])
+    changes = review.diff_documents(old, new)
+    review.apply_review(new, changes, [c["id"] for c in changes])
+    assert _texts(new) == original
+
+
+def test_review_without_rejections_keeps_the_file(tmp_path):
+    old = _doc(tmp_path / "a.docx", ["Unu"])
+    new = _doc(tmp_path / "b.docx", ["Doi"])
+    before = os.path.getmtime(new)
+    assert review.apply_review(new, review.diff_documents(old, new), []) == 0
+    assert os.path.getmtime(new) == before
+
+
+# --- grupe și studenți -------------------------------------------------------------
+
+def test_each_student_has_a_folder_with_his_documents(tmp_path):
+    root = str(tmp_path)
+    groups.create_group(root, "TI-2241")
+    folder = groups.create_student(root, "TI-2241", "Popescu Ion")
+    src = _doc(tmp_path / "referat.docx", ["Text"])
+    first = groups.add_documents(folder, [src])
+    second = groups.add_documents(folder, [src])
+    assert groups.list_groups(root) == ["TI-2241"]
+    assert groups.list_students(root, "TI-2241") == ["Popescu Ion"]
+    assert os.path.basename(first[0]) == "referat.docx"
+    assert os.path.basename(second[0]) == "referat_2.docx"
+    assert len(groups.documents(folder)) == 2
+
+
+def test_names_with_forbidden_characters_are_refused_or_cleaned(tmp_path):
+    with pytest.raises(ValueError):
+        groups.create_group(str(tmp_path), "  ")
+    path = groups.create_group(str(tmp_path), 'A/B:"C"')
+    assert os.path.isdir(path)
+    assert not any(ch in os.path.basename(path) for ch in '/:"')
+
+
+def test_saved_result_is_forgotten_when_the_file_changes(tmp_path):
+    folder = str(tmp_path)
+    path = _doc(tmp_path / "a.docx", ["Text"])
+    groups.save_result(folder, path, {"verdict_code": "none", "total": 2})
+    assert groups.result_for(folder, path)["total"] == 2
+    os.utime(path, (os.path.getatime(path), os.path.getmtime(path) + 60))
+    assert groups.result_for(folder, path) is None
+
+
+def test_style_outlier_is_the_work_written_differently():
+    usual = {"sentence": 18.0, "word": 5.6, "variety": 0.55}
+    works = {"a": usual, "b": dict(usual, sentence=19.0), "c": dict(usual, word=5.8),
+             "d": {"sentence": 31.0, "word": 7.9, "variety": 0.56}}
+    assert groups.style_outliers(works) == {"d"}
+    assert groups.style_outliers({"a": usual, "b": usual}) == set()   # prea puține lucrări
+
+
+def test_matrix_maps_paths_to_students():
+    students = {"Ana": "C:/g/Ana/a.docx", "Ion": "C:/g/Ion/b.docx"}
+    pairs = [{"a": {"path": "C:/g/Ana/a.docx"}, "b": {"path": "C:/g/Ion/b.docx"}, "share": 42}]
+    assert groups.matrix(pairs, students) == {("Ana", "Ion"): 42, ("Ion", "Ana"): 42}
+
+
+# --- istoric ---------------------------------------------------------------------
+
+def test_history_keeps_newest_first_and_a_limit(tmp_path, monkeypatch):
+    path = str(tmp_path / "h.json")
+    monkeypatch.setattr(history, "MAX_ENTRIES", 3)
+    for i in range(5):
+        history.add("clean", [f"{i}.docx"], [], f"run {i}", path=path)
+    entries = history.load(path)
+    assert [e["summary"] for e in entries] == ["run 4", "run 3", "run 2"]
+    history.clear(path)
+    assert history.load(path) == []
+
+
+# --- expresiile proprii ------------------------------------------------------------
+
+def test_phrases_are_cleaned_and_deduplicated():
+    items = [{"text": "  în   concluzie "}, {"text": "În concluzie"}, {"text": ""}, "x",
+             {"text": "joacă un rol", "kind": "copy"}, {"text": "y", "kind": "necunoscut"}]
+    assert clean_phrases(items) == [{"text": "în concluzie", "kind": "ai_style"},
+                                    {"text": "joacă un rol", "kind": "copy"},
+                                    {"text": "y", "kind": "ai_style"}]
+
+
+def test_phrase_marks_ignore_letter_case():
+    marks = _phrase_marks("În concluzie, iar în concluzie.", [{"text": "în concluzie",
+                                                                "kind": "ai_style"}])
+    assert [(m["start"], m["end"]) for m in marks] == [(0, 12), (18, 30)]
+
+
+def test_settings_from_an_older_version_skip_the_first_run_wizard():
+    assert Settings({"appearance": "dark"}, persist=False).get("setup_done") is True
+    assert Settings({}, persist=False).get("setup_done") is False
+
+
+# --- coada: pauza -------------------------------------------------------------------
+
+def test_paused_batch_waits_until_resumed():
+    import queue
+    q, cancel, pause = queue.Queue(), threading.Event(), threading.Event()
+    pause.set()
+    batch.start_batch(["a"], lambda p, progress: (progress("x"), p)[1], q, cancel, pause)
+    with pytest.raises(queue.Empty):
+        q.get(timeout=0.5)
+    pause.clear()
+    kinds = []
+    while not kinds or kinds[-1] != "finished":
+        kinds.append(q.get(timeout=5)[0])
+    assert "done" in kinds
+
+
+# --- integrarea cu Windows ---------------------------------------------------------
+
+@pytest.fixture
+def test_root():
+    """O cheie de test sub HKCU: nimic nu ajunge în meniul real din Explorer."""
+    if sys.platform != "win32":
+        pytest.skip("doar pe Windows")
+    import winreg
+    path = r"Software\DocxCleanMD_Test"
+    key = winreg.CreateKey(winreg.HKEY_CURRENT_USER, path)
+    yield key
+    key.Close()
+    integration._delete_tree(winreg.HKEY_CURRENT_USER, path)
+
+
+def test_context_menu_can_be_turned_on_and_off(test_root):
+    integration.set_context_menu(True, root=test_root)
+    assert integration.context_menu_enabled(root=test_root)
+    integration.set_context_menu(False, root=test_root)
+    assert not integration.context_menu_enabled(root=test_root)
+
+
+def test_open_with_and_autostart_round_trip(test_root):
+    integration.set_open_with(True, root=test_root)
+    integration.set_autostart(True, root=test_root)
+    assert integration.open_with_enabled(root=test_root)
+    assert integration.autostart_enabled(root=test_root)
+    integration.set_open_with(False, root=test_root)
+    integration.set_autostart(False, root=test_root)
+    assert not integration.open_with_enabled(root=test_root)
+    assert not integration.autostart_enabled(root=test_root)

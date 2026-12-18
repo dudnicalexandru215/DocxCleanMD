@@ -1,0 +1,191 @@
+"""Grupe și studenți: fiecare student are folderul lui cu toate lucrările.
+
+Structura e un folder obișnuit, ca să se poată deschide și din Explorer:
+    <Grupe>/<grupa>/<student>/<lucrări>
+Rezultatele verificării stau în <student>/.docxclean.json, pe nume de fișier,
+împreună cu data modificării: dacă fișierul se schimbă, rezultatul nu mai contează.
+"""
+
+import json
+import os
+import re
+import shutil
+import statistics
+
+from .config import log
+from .readers import CHECK_EXTS
+
+CACHE = ".docxclean.json"
+STYLE_DIFF = 0.35          # cu cât se poate abate o lucrare de media studentului
+_SENT_RE = re.compile(r"[.!?…]+\s+")
+_WORD_RE = re.compile(r"\w+", re.UNICODE)
+_BAD_NAME = re.compile(r'[<>:"/\\|?*]')
+
+
+def default_root() -> str:
+    docs = os.path.join(os.path.expanduser("~"), "Documents")
+    return os.path.join(docs if os.path.isdir(docs) else os.path.expanduser("~"),
+                        "DocxClean MD", "Grupe")
+
+
+def safe_name(name: str) -> str:
+    name = " ".join(_BAD_NAME.sub(" ", name or "").split()).strip(". ")
+    if not name:
+        raise ValueError("Scrie un nume.")
+    return name[:80]
+
+
+def _dirs(path):
+    try:
+        return sorted(d for d in os.listdir(path)
+                      if os.path.isdir(os.path.join(path, d)) and not d.startswith("."))
+    except FileNotFoundError:
+        return []
+
+
+def list_groups(root: str) -> list:
+    return _dirs(root)
+
+
+def create_group(root: str, name: str) -> str:
+    path = os.path.join(root, safe_name(name))
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def list_students(root: str, group: str) -> list:
+    return _dirs(os.path.join(root, group))
+
+
+def create_student(root: str, group: str, name: str) -> str:
+    path = os.path.join(root, group, safe_name(name))
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def student_dir(root, group, student) -> str:
+    return os.path.join(root, group, student)
+
+
+def documents(folder: str) -> list:
+    """Lucrările studentului, cele mai noi primele. Fișierele noastre
+    (_Curat, _Verificare) nu sunt lucrări separate."""
+    out = []
+    try:
+        names = os.listdir(folder)
+    except FileNotFoundError:
+        return []
+    for name in names:
+        path = os.path.join(folder, name)
+        stem, ext = os.path.splitext(name)
+        if (os.path.isfile(path) and ext.lower() in CHECK_EXTS and not name.startswith("~$")
+                and not stem.endswith(("_Verificare", "_Curat"))):
+            out.append(path)
+    return sorted(out, key=os.path.getmtime, reverse=True)
+
+
+def add_documents(folder: str, paths) -> list:
+    """Copiază lucrările în folderul studentului; un nume existent primește _2, _3."""
+    os.makedirs(folder, exist_ok=True)
+    copied = []
+    for src in paths:
+        base, ext = os.path.splitext(os.path.basename(src))
+        dest = os.path.join(folder, base + ext)
+        n = 2
+        while os.path.exists(dest):
+            if os.path.samefile(src, dest):
+                break
+            dest = os.path.join(folder, f"{base}_{n}{ext}")
+            n += 1
+        if not os.path.exists(dest):
+            shutil.copy2(src, dest)
+        copied.append(dest)
+    return copied
+
+
+# --- rezultate salvate -------------------------------------------------------
+
+def load_results(folder: str) -> dict:
+    try:
+        with open(os.path.join(folder, CACHE), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_result(folder: str, path: str, report: dict):
+    data = load_results(folder)
+    data[os.path.basename(path)] = {
+        "mtime": os.path.getmtime(path), "verdict_code": report.get("verdict_code", "none"),
+        "total": report.get("total", 0), "counts": report.get("counts", {}),
+        "html_path": report.get("html_path", ""), "style": report.get("style")}
+    try:
+        with open(os.path.join(folder, CACHE), "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+    except OSError:
+        log.warning("Nu pot salva rezultatele în %s", folder, exc_info=True)
+
+
+def result_for(folder: str, path: str):
+    """Rezultatul salvat, doar dacă fișierul nu s-a schimbat de atunci."""
+    item = load_results(folder).get(os.path.basename(path))
+    if item and abs(item.get("mtime", 0) - os.path.getmtime(path)) < 1:
+        return item
+    return None
+
+
+# --- stilul scrisului ------------------------------------------------------------
+
+def style_metrics(text: str) -> dict:
+    """Trei măsuri simple ale stilului: lungimea propozițiilor, a cuvintelor și
+    câte cuvinte diferite folosește autorul (la primele 1500 de cuvinte)."""
+    words = _WORD_RE.findall(text)
+    if len(words) < 150:
+        return {}
+    sentences = [s for s in _SENT_RE.split(text) if _WORD_RE.search(s)]
+    sample = [w.lower() for w in words[:1500]]
+    return {"sentence": len(words) / max(1, len(sentences)),
+            "word": sum(len(w) for w in words) / len(words),
+            "variety": len(set(sample)) / len(sample)}
+
+
+def style_outliers(metrics_by_path: dict) -> set:
+    """Lucrările care diferă mult de celelalte ale aceluiași student
+    (cel puțin două măsuri cu peste 35% față de mediana celorlalte)."""
+    usable = {p: m for p, m in metrics_by_path.items() if m}
+    if len(usable) < 3:
+        return set()
+    out = set()
+    for path, m in usable.items():
+        others = [o for p, o in usable.items() if p != path]
+        far = 0
+        for key in ("sentence", "word", "variety"):
+            mid = statistics.median(o[key] for o in others)
+            if mid and abs(m[key] - mid) / mid > STYLE_DIFF:
+                far += 1
+        if far >= 2:
+            out.add(path)
+    return out
+
+
+def latest_per_student(root: str, group: str) -> dict:
+    """Cea mai nouă lucrare a fiecărui student (pentru matricea grupei)."""
+    out = {}
+    for student in list_students(root, group):
+        docs = documents(student_dir(root, group, student))
+        if docs:
+            out[student] = docs[0]
+    return out
+
+
+def matrix(pairs, students: dict) -> dict:
+    """Din rezultatul compare_group: {(student_a, student_b): procent comun}."""
+    by_path = {os.path.normcase(path): name for name, path in students.items()}
+    out = {}
+    for pair in pairs:
+        a = by_path.get(os.path.normcase(pair["a"]["path"]))
+        b = by_path.get(os.path.normcase(pair["b"]["path"]))
+        if a and b:
+            out[(a, b)] = out[(b, a)] = pair["share"]
+    return out
