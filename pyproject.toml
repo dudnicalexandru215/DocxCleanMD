@@ -1,6 +1,6 @@
 [project]
 name = "docxclean-md"
-version = "1.2.0"
+version = "2.0.0"
 description = "Curatare si standardizare documente Word (.docx) dupa standardul academic RM"
 requires-python = ">=3.10"
 license = { text = "MIT" }

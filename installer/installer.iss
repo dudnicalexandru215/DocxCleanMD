@@ -5,12 +5,12 @@
 ;  Cel mai simplu: ruleaza ..\build.bat. Face exe-ul, apoi, daca
 ;  Inno Setup e instalat, compileaza si instalatorul cu versiunea
 ;  luata din docxclean\config.py.
-;  Manual: ISCC.exe /DAppVer=1.2.0 installer.iss
+;  Manual: ISCC.exe /DAppVer=2.0.0 installer.iss
 ;  Rezultat: ..\Output\Setup_DocxCleanMD_<versiune>.exe
 ; ============================================================
 
 #ifndef AppVer
-  #define AppVer "1.2.0"
+  #define AppVer "2.0.0"
 #endif
 #define AppName "DocxClean MD"
 #define AppExe "DocxCleanMD.exe"

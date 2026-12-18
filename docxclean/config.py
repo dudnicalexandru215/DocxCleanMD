@@ -19,7 +19,7 @@ log = logging.getLogger("docxclean")
 # rădăcina proiectului (folderul cu main.py), nu folderul pachetului docxclean/
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-__version__ = "1.2.0"
+__version__ = "2.0.0"
 # de aici se verifică versiunile noi (GitHub Releases)
 GITHUB_REPO = "dudnicalexandru215/DocxCleanMD"
 # ---------------------------------------------------------------------------
