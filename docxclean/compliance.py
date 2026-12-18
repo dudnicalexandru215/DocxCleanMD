@@ -20,6 +20,13 @@ _MAX_LISTED = 8        # câte numere de surse se enumeră într-un mesaj
 # părțile obligatorii ale unui raport; se cer doar la documente cu capitole
 _REQUIRED_PARTS = (("introducere", "Introducere"), ("concluz", "Concluzii"),
                    ("bibliograf", "Bibliografie"))
+# numărul din legendă: „Figura 2.3”, „Tabelul 4”, „Fig. 1-2”
+_CAPTION_NUM_RE = re.compile(r"^\s*(?:fig\.?|figura|tabelul|tabel)\s*(\d+(?:[.\-]\d+)?)", re.IGNORECASE)
+_CAPTION_MAX = 160          # o legendă e scurtă; un paragraf lung care începe cu „Figura 1” e text
+# trimiterile din text: „figura 2.1”, „fig. 3”, „tabelul 1.2”, „(tab. 4)”
+_FIG_REF_RE = re.compile(r"\b(?:fig\.|figur(?:a|ii|ile|ilor))\s*(\d+(?:[.\-]\d+)?)", re.IGNORECASE)
+_TAB_REF_RE = re.compile(r"\b(?:tab\.|tabel(?:ul|ului|ele|elor)?)\s*(\d+(?:[.\-]\d+)?)", re.IGNORECASE)
+_KIND_NAMES = {"fig": ("Figura", "figurilor"), "tab": ("Tabelul", "tabelelor")}
 
 
 def _short(text: str, limit: int = 40) -> str:
@@ -43,6 +50,54 @@ def _numbers_list(numbers) -> str:
     items = sorted(numbers)
     shown = ", ".join(f"[{n}]" for n in items[:_MAX_LISTED])
     return shown + (f" și încă {len(items) - _MAX_LISTED}" if len(items) > _MAX_LISTED else "")
+
+
+def _norm_number(number: str) -> str:
+    return number.replace("-", ".")
+
+
+def _numbering_gaps(numbers) -> list:
+    """„1.1, 1.3” -> [("1.1", "1.3")]: perechile între care lipsește un număr sau se repetă.
+    La numerotarea pe capitole (1.1, 2.1) fiecare capitol începe de la 1."""
+    gaps = []
+    prev = None
+    for number in numbers:
+        parts = [int(x) for x in number.split(".")]
+        if prev is None:
+            expected_ok = parts[-1] == 1
+        elif len(parts) == 2 and len(prev) == 2 and parts[0] != prev[0]:
+            expected_ok = parts[1] == 1 and parts[0] > prev[0]
+        else:
+            expected_ok = len(parts) == len(prev) and parts[:-1] == prev[:-1] \
+                and parts[-1] == prev[-1] + 1
+        if not expected_ok:
+            gaps.append((".".join(map(str, prev)) if prev else "", number))
+        prev = parts
+    return gaps
+
+
+def _caption_issues(add, captions, body_text):
+    """Legendele: numerotate la rând și pomenite în text (cerința din metodicile RM:
+    fiecare figură și tabel are trimitere înaintea lui)."""
+    text = "\n".join(body_text)
+    refs = {"fig": {_norm_number(n) for n in _FIG_REF_RE.findall(text)},
+            "tab": {_norm_number(n) for n in _TAB_REF_RE.findall(text)}}
+    for kind, (title, plural) in _KIND_NAMES.items():
+        numbers = [n for k, n in captions if k == kind]
+        if not numbers:
+            continue
+        gaps = _numbering_gaps(numbers)
+        if gaps:
+            before, after = gaps[0]
+            where = f"după {title} {before} vine {title} {after}" if before \
+                else f"prima este {title} {after}"
+            add(f"{kind}_numbering", f"Numerotarea {plural} nu merge la rând: {where}.")
+        missing = [n for n in dict.fromkeys(numbers) if n not in refs[kind]]
+        if missing:
+            shown = ", ".join(missing[:_MAX_LISTED])
+            more = f" și încă {len(missing) - _MAX_LISTED}" if len(missing) > _MAX_LISTED else ""
+            add(f"{kind}_not_referenced", f"{title} {shown}{more} nu are trimitere în text "
+                                          f"(de exemplu „vezi {title.lower()} {missing[0]}”).")
 
 
 def check_compliance(doc) -> list:
@@ -77,7 +132,14 @@ def check_compliance(doc) -> list:
     in_bibliography = False
     bib_entries = 0
     body_text = []
+    captions = []          # ("fig" | "tab", număr), în ordinea din document
     for i, (kind, obj, text) in enumerate(items):
+        if kind == "p" and text and len(text) <= _CAPTION_MAX:
+            number = _CAPTION_NUM_RE.match(text)
+            if number:
+                captions.append(("fig" if CAPTION_FIG_RE.match(text) else "tab",
+                                 _norm_number(number.group(1))))
+                continue
         if kind == "tbl":
             if not CAPTION_TAB_RE.match(prev_text(i)):
                 add("table_no_title", "Tabel fără titlu „Tabelul N …” deasupra "
@@ -126,6 +188,8 @@ def check_compliance(doc) -> list:
             if extra:
                 add("citation_without_source", f"Trimiteri fără sursă în bibliografie: "
                                                f"{_numbers_list(extra)}.")
+
+    _caption_issues(add, captions, body_text)
 
     # părți obligatorii, doar la lucrări cu cel puțin două capitole
     h1_texts = [t.lower() for _i, lvl, t in headings if lvl == 1]

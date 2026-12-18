@@ -148,7 +148,7 @@ def test_compliance_clean_report_has_no_issues():
     from docxclean.compliance import check_compliance
     doc = Document()
     doc.add_paragraph("Introducere", style="Heading 1")
-    doc.add_paragraph("Conform surselor [1-2], tema e actuală.")
+    doc.add_paragraph("Conform surselor [1-2], tema e actuală (tabelul 1).")
     doc.add_paragraph("Tabelul 1. Date de test")
     doc.add_table(rows=1, cols=1)
     doc.add_paragraph("Concluzii", style="Heading 1")
@@ -170,3 +170,34 @@ def test_external_linked_image_blocks_pdf_export(tmp_path):
     doc.save(src)
     with pytest.raises(ValueError, match="legate din afara"):
         pdf_export._prepare_for_word(str(src))
+
+
+def test_captions_must_be_numbered_in_order_and_referenced():
+    from docxclean.compliance import check_compliance
+    doc = Document()
+    doc.add_paragraph("Rezultatele sunt în figura 1.1 și în tabelul 1.")
+    doc.add_paragraph("Figura 1.1. Schema")
+    doc.add_paragraph("Figura 1.3. Graficul")          # lipsește 1.2 și nu e pomenită
+    doc.add_paragraph("Figura 2.1. Altă schemă")       # capitolul 2 începe de la 1: corect
+    doc.add_paragraph("Tabelul 1. Date")
+    doc.add_table(rows=1, cols=1)
+    doc.add_paragraph("Figura 1.1 arată mai departe cum se leagă blocurile între ele, "
+                      "iar textul acesta e un paragraf obișnuit, nu o legendă, pentru că e lung "
+                      "și continuă cu explicații despre schemă și despre fiecare bloc al ei.")
+    issues = {i["code"]: i["message"] for i in check_compliance(doc)}
+    assert "după Figura 1.1 vine Figura 1.3" in issues["fig_numbering"]
+    assert "1.3, 2.1" in issues["fig_not_referenced"]
+    assert "tab_numbering" not in issues and "tab_not_referenced" not in issues
+
+
+def test_long_quote_without_source_is_marked():
+    from docxclean.mistake_finder import find_mistakes
+    doc = Document()
+    doc.add_paragraph("Autorul scrie: „educația este cheia dezvoltării oricărei societăți moderne "
+                      "și a economiei ei” și trece mai departe.")
+    doc.add_paragraph("Altul scrie: „educația este cheia dezvoltării oricărei societăți moderne "
+                      "și a economiei ei” [3].")
+    doc.add_paragraph("Scurt: „doar trei cuvinte aici”.")
+    report = find_mistakes(doc, kinds=["copy"], fingerprint=False)
+    quotes = [[m for m in p["marks"] if "citat" in m["message"]] for p in report["paragraphs"]]
+    assert [len(q) for q in quotes] == [1, 0, 0]

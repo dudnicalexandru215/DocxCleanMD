@@ -68,6 +68,12 @@ _TYPO_RULES = [
     (re.compile(r'"[^"\n]{1,200}"'), "ghilimele drepte; în română se scrie „…”"),
 ]
 _EM_DASH_RE = re.compile("\u2014")
+# citatele: text între ghilimele („…”, "…", «…») de cel puțin QUOTE_MIN_WORDS cuvinte
+_QUOTE_RE = re.compile(r'„([^”\n]{20,})”|"([^"\n]{20,})"|«([^»\n]{20,})»')
+QUOTE_MIN_WORDS = 8
+QUOTE_SOURCE_GAP = 80       # caractere după ghilimele în care trebuie să apară trimiterea
+# [3], [3, p. 12] sau (Popescu, 2020)
+_SOURCE_RE = re.compile(r"\[\d+[^\]]{0,20}\]|\([^()]{0,60}\b(?:1[5-9]|20)\d{2}\b[^()]{0,20}\)")
 # marcaje Markdown copiate din chat: „## Titlu”, „**bold**”
 _MARKDOWN_RES = [
     RE_MD_HASHES,
@@ -159,6 +165,20 @@ def _text_marks(text: str, is_code: bool = False) -> list:
         if word[0].isupper():
             right = right[0].upper() + right[1:]
         add(m, "typo", f"fără diacritice: „{right}”")
+    return marks
+
+
+def _quote_marks(text: str) -> list:
+    """Citatele lungi fără trimitere la sursă imediat după ele."""
+    marks = []
+    for m in _QUOTE_RE.finditer(text):
+        quoted = next(g for g in m.groups() if g)
+        if len(quoted.split()) < QUOTE_MIN_WORDS:
+            continue
+        if _SOURCE_RE.search(text[m.end():m.end() + QUOTE_SOURCE_GAP]) or _SOURCE_RE.search(quoted):
+            continue
+        marks.append({"start": m.start(), "end": m.end(), "kind": "copy",
+                      "message": "citat fără trimitere la sursă: adaugă [N] sau (Autor, an) după ghilimele"})
     return marks
 
 
@@ -311,6 +331,8 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None) -> dict:
             + _link_marks(doc, item["para"]._p, item["runs"])
         if not item["code"]:
             marks += _phrase_marks(item["text"], phrases)
+            if not item["level"]:
+                marks += _quote_marks(item["text"])
         marks = _merge([m for m in marks if m["kind"] in wanted])
         for m in marks:
             number += 1
