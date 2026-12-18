@@ -49,7 +49,7 @@ const ready = init().catch((err) => {
 
 // funcțiile din docxclean/web_api.py pe care le poate cere pagina
 const API = new Set(["clean", "scan", "check", "title", "title_fields", "profiles",
-  "compare_group", "compare_versions"]);
+  "compare_group", "compare_versions", "review", "review_apply", "style_check"]);
 
 function runPython(name, args) {
   const fn = pyodide.globals.get("web_api")[name];
@@ -58,6 +58,11 @@ function runPython(name, args) {
   } finally {
     fn.destroy();
   }
+}
+
+// review_apply scrie peste documentul primit: el e și ieșirea, deja citită și ștearsă
+function removeFile(path) {
+  if (pyodide.FS.analyzePath(path).exists) pyodide.FS.unlink(path);
 }
 
 // un fișier creat de Python -> octeți pentru pagină (și șters din memoria worker-ului)
@@ -111,9 +116,9 @@ self.onmessage = async (event) => {
     console.error(err);
     send("error", { id: msg.id, text: "Nu am putut procesa documentul. Încearcă din nou." });
   } finally {
-    if (inPath) pyodide.FS.unlink(inPath);
+    if (inPath) removeFile(inPath);
     for (const path of many) {
-      pyodide.FS.unlink(path);
+      removeFile(path);
       pyodide.FS.rmdir(path.slice(0, path.lastIndexOf("/")));
     }
   }

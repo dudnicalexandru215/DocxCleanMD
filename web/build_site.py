@@ -30,7 +30,8 @@ DOWNLOAD_CACHE = os.path.join(WEB, ".cache", f"pyodide-{PYODIDE_VERSION}")
 FONTS = ["IBMPlexSans-Regular.ttf", "IBMPlexSans-SemiBold.ttf", "OFL.txt"]
 STATIC = ["index.html", "style.css", "app.js", "worker.js", "manifest.webmanifest"]
 # module care au nevoie de Tk sau de Windows: nu au sens în browser
-SKIP_MODULES = {"gui.py", "pdf_export.py"}
+SKIP_MODULES = {"gui.py", "pdf_export.py", "integration.py", "single_instance.py"}
+ICONS = os.path.join(ROOT, "assets", "icons")
 
 
 def _download(name: str, sha256: str = "") -> str:
@@ -78,6 +79,12 @@ def main():
     os.makedirs(os.path.join(SITE, "fonts"))
     for name in FONTS:
         shutil.copy(os.path.join(ROOT, "assets", "fonts", name), os.path.join(SITE, "fonts"))
+
+    # iconițele Fluent ale paginii (aceleași ca la PC) și licența lor
+    os.makedirs(os.path.join(SITE, "icons"))
+    for name in os.listdir(os.path.join(ICONS, "svg")):
+        shutil.copy(os.path.join(ICONS, "svg", name), os.path.join(SITE, "icons"))
+    shutil.copy(os.path.join(ICONS, "LICENSE-fluentui-system-icons.txt"), os.path.join(SITE, "icons"))
 
     icon = Image.open(os.path.join(ROOT, "assets", "icon.png")).convert("RGBA")
     for size in (192, 512):

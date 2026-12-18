@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="ro" data-theme="light">
+<html lang="ro" data-theme="light" data-style="win11" data-accent="stil">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>DocxClean MD: curățare și verificare .docx pe telefon</title>
   <meta name="description" content="Curăță documentele Word de urmele AI, le aduce la standardul academic din Republica Moldova și găsește greșelile, direct pe telefon. Fișierul nu pleacă de pe telefon.">
-  <meta name="theme-color" content="#f4f5f2">
+  <meta name="theme-color" content="#f3f3f3">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
@@ -13,140 +13,247 @@
   <script src="app.js" defer></script>
 </head>
 <body>
-  <!-- ecranul principal -->
-  <div id="home">
-    <header class="top">
-      <h1>DocxClean MD</h1>
-      <button type="button" id="open-settings" class="secondary small-btn">Setări</button>
-    </header>
-    <p id="engine" class="engine" role="status">Se pregătește...</p>
+  <header class="appbar">
+    <button type="button" id="back" class="icon-btn" aria-label="Înapoi" hidden><span class="icon" data-icon="arrow_left"></span></button>
+    <h1 id="page-title">DocxClean MD</h1>
+  </header>
 
-    <div class="modes" role="radiogroup" aria-label="Mod">
-      <button type="button" role="radio" data-mode="clean" aria-checked="true">Curățare</button>
-      <button type="button" role="radio" data-mode="check" aria-checked="false">Verificare</button>
-    </div>
-
-    <label class="drop" id="drop">
-      <input type="file" id="file" multiple>
-      <span class="drop-title" id="drop-title">Alege documentele</span>
-      <span class="muted small" id="drop-formats">.docx, .txt, .md</span>
-    </label>
-
-    <section id="files-box" class="files-box" hidden>
-      <div class="row">
-        <strong id="files-title"></strong>
-        <button type="button" id="clear" class="link">Golește lista</button>
+  <main id="main">
+    <!-- Acasă -->
+    <section class="page" data-page="home">
+      <p id="engine" class="engine" role="status">Se pregătește...</p>
+      <div class="tiles">
+        <button type="button" class="tile" data-go="clean"><span class="icon" data-icon="broom"></span><strong>Curăță</strong><span class="muted small">Urme AI și formatare academică</span></button>
+        <button type="button" class="tile" data-go="check"><span class="icon" data-icon="document_search"></span><strong>Verifică</strong><span class="muted small">Greșeli, stil AI, copiere</span></button>
+        <button type="button" class="tile" data-go="groups"><span class="icon" data-icon="people_team"></span><strong>Grupe</strong><span class="muted small">Câte un dosar pe student</span></button>
+        <button type="button" class="tile" data-go="title"><span class="icon" data-icon="document_header"></span><strong>Foaia de titlu</strong><span class="muted small">Pagina de început a lucrării</span></button>
       </div>
-      <ul id="files" class="files" aria-live="polite"></ul>
+      <div class="section-head">
+        <h2>Recente</h2>
+        <button type="button" class="link" data-go="activity">Toată activitatea</button>
+      </div>
+      <ul id="recent" class="list"></ul>
+      <p id="recent-empty" class="empty muted small">Aici apar documentele curățate și verificate.</p>
     </section>
 
-    <div class="row summary">
-      <p id="summary" class="muted small"></p>
-      <button type="button" id="summary-link" class="link">Schimbă</button>
-    </div>
+    <!-- Curățare și Verificare: aceeași listă de documente, ca la PC -->
+    <section class="page" data-page="work" hidden>
+      <label class="drop" id="drop">
+        <input type="file" id="file" multiple>
+        <span class="icon big" data-icon="arrow_import"></span>
+        <span class="drop-title" id="drop-title">Alege documentele</span>
+        <span class="muted small">.docx, .txt, .md</span>
+      </label>
 
-    <button type="button" id="primary" class="primary" disabled>Curăță documentele</button>
-    <div class="pair" id="secondary-clean">
-      <button type="button" id="scan" class="secondary" disabled>Scanează urme AI</button>
-      <button type="button" id="title-open" class="secondary" disabled>Foaia de titlu</button>
-    </div>
-    <div class="pair" id="secondary-check" hidden>
-      <button type="button" id="group" class="secondary" disabled>Compară lucrările</button>
-      <button type="button" id="versions" class="secondary" disabled>Compară două versiuni</button>
-    </div>
+      <section id="files-box" class="files-box" hidden>
+        <div class="section-head">
+          <h2 id="files-title"></h2>
+          <button type="button" id="clear" class="link">Golește lista</button>
+        </div>
+        <ul id="files" class="list" aria-live="polite"></ul>
+      </section>
 
-    <section id="title-panel" class="panel" hidden>
-      <h2>Foaia de titlu</h2>
-      <p class="muted small">Câmpurile cu * sunt obligatorii. Se țin minte pentru data viitoare.</p>
-      <form id="title-form">
-        <div id="title-fields"></div>
-        <button type="submit" id="title-make" class="primary" disabled>Adaugă foaia de titlu</button>
+      <div class="section-head summary">
+        <p id="summary" class="muted small"></p>
+        <button type="button" id="summary-link" class="link">Schimbă</button>
+      </div>
+
+      <button type="button" id="primary" class="primary" disabled>Curăță documentele</button>
+      <div class="pair" id="secondary-clean">
+        <button type="button" id="scan" class="secondary" disabled>Scanează urme AI</button>
+        <button type="button" id="title-open" class="secondary" disabled>Foaia de titlu</button>
+      </div>
+      <div class="pair" id="secondary-check" hidden>
+        <button type="button" id="group" class="secondary" disabled>Compară lucrările</button>
+        <button type="button" id="versions" class="secondary" disabled>Compară două versiuni</button>
+      </div>
+
+      <section id="title-panel" class="panel" hidden>
+        <h2>Foaia de titlu</h2>
+        <p class="muted small">Câmpurile cu * sunt obligatorii. Se țin minte pentru data viitoare.</p>
+        <form id="title-form">
+          <div id="title-fields"></div>
+          <button type="submit" id="title-make" class="primary" disabled>Adaugă foaia de titlu</button>
+        </form>
+      </section>
+
+      <section id="progress" class="progress" hidden>
+        <p id="progress-label">Se procesează...</p>
+        <progress id="progress-bar" max="1" value="0"></progress>
+      </section>
+
+      <section id="result" class="result" aria-live="polite"></section>
+
+      <p class="muted small footer" id="footer">
+        Documentul se procesează în browser (Python prin Pyodide) și nu se trimite nicăieri. Exportul PDF există doar în versiunea pentru PC.
+      </p>
+    </section>
+
+    <!-- Înainte și după -->
+    <section class="page" data-page="review" hidden>
+      <p id="review-note" class="muted small"></p>
+      <ul id="review-list" class="changes"></ul>
+      <div id="review-actions" class="sticky-actions"></div>
+    </section>
+
+    <!-- raportul pe tot ecranul -->
+    <section class="page" data-page="report" hidden>
+      <p id="report-verdict" class="report-verdict"></p>
+      <iframe id="report-frame" class="report" sandbox="" title="Raportul"></iframe>
+      <div id="report-actions"></div>
+    </section>
+
+    <!-- Grupe: lista grupelor, o grupă, un student -->
+    <section class="page" data-page="groups" hidden>
+      <p class="muted small">Fiecare student are dosarul lui, cu toate lucrările. Se păstrează pe telefon.</p>
+      <ul id="group-list" class="list nav-list"></ul>
+      <p id="groups-empty" class="empty muted small" hidden>Nicio grupă încă. Adaugă prima mai jos.</p>
+      <form class="inline-form" id="group-form">
+        <label for="group-name" class="sr-only">Numele grupei</label>
+        <input type="text" id="group-name" placeholder="Numele grupei, de exemplu AA-0123" maxlength="60" required>
+        <button type="submit" class="secondary">Adaugă grupa</button>
       </form>
     </section>
 
-    <section id="progress" class="progress" hidden>
-      <p id="progress-label">Se procesează...</p>
-      <progress id="progress-bar" max="1" value="0"></progress>
+    <section class="page" data-page="group" hidden>
+      <ul id="student-list" class="list nav-list"></ul>
+      <p id="students-empty" class="empty muted small" hidden>Niciun student încă.</p>
+      <form class="inline-form" id="student-form">
+        <label for="student-name" class="sr-only">Numele studentului</label>
+        <input type="text" id="student-name" placeholder="Numele și prenumele" maxlength="80" required>
+        <button type="submit" class="secondary">Adaugă studentul</button>
+      </form>
+      <button type="button" id="group-compare" class="primary">Compară lucrările grupei</button>
+      <p class="muted small">Se compară cea mai nouă lucrare a fiecărui student.</p>
+      <section id="group-result" class="result" aria-live="polite"></section>
+      <button type="button" id="group-delete" class="link danger-link">Șterge grupa</button>
     </section>
 
-    <section id="result" class="result" aria-live="polite"></section>
-
-    <footer class="muted small" id="footer">
-      Documentul se procesează în browser (Python prin Pyodide) și nu se trimite nicăieri. Exportul PDF există doar în versiunea pentru PC.
-    </footer>
-  </div>
-
-  <!-- raportul pe tot ecranul -->
-  <div id="report-view" class="screen" hidden>
-    <header class="bar">
-      <button type="button" class="link back" data-back>‹ Înapoi</button>
-      <h2 id="report-title"></h2>
-    </header>
-    <p id="report-verdict" class="report-verdict"></p>
-    <iframe id="report-frame" class="report" sandbox="" title="Raportul"></iframe>
-    <div id="report-actions"></div>
-  </div>
-
-  <!-- setările -->
-  <div id="settings-view" class="screen" hidden>
-    <header class="bar">
-      <button type="button" class="link back" data-back>‹ Înapoi</button>
-      <h2>Setări</h2>
-    </header>
-
-    <section class="group">
-      <h3>Aspect</h3>
-      <div class="field">
-        <label for="theme">Tema</label>
-        <select id="theme">
-          <option value="light">Luminoasă</option>
-          <option value="dark">Întunecată</option>
-          <option value="system">Ca sistemul</option>
-        </select>
-      </div>
+    <section class="page" data-page="student" hidden>
+      <label class="drop small-drop">
+        <input type="file" id="student-file" multiple>
+        <span class="icon" data-icon="add"></span>
+        <span class="drop-title">Adaugă lucrări</span>
+      </label>
+      <ul id="doc-list" class="list"></ul>
+      <p id="docs-empty" class="empty muted small" hidden>Dosarul e gol. Adaugă lucrările studentului.</p>
+      <button type="button" id="student-check" class="primary" disabled>Verifică lucrările noi</button>
+      <p id="student-note" class="muted small"></p>
+      <button type="button" id="student-delete" class="link danger-link">Șterge studentul</button>
     </section>
 
-    <section class="group">
-      <h3>Curățare</h3>
-      <label class="check"><input type="checkbox" id="opt-ai" checked> Curăță urmele AI și XML</label>
-      <label class="check"><input type="checkbox" id="opt-deep" checked> Șterge și textul invizibil sau ascuns și reviziile</label>
-      <label class="check"><input type="checkbox" id="opt-rm" checked> Aplică formatarea academică (profilul de mai jos)</label>
-      <label class="check"><input type="checkbox" id="opt-toc" checked> Inserează cuprins automat</label>
-      <div class="field">
-        <label for="header">Text în antetul paginii</label>
-        <input type="text" id="header" placeholder="Gol: antetul existent rămâne">
-      </div>
+    <!-- Mai mult -->
+    <section class="page" data-page="more" hidden>
+      <ul class="list nav-list">
+        <li><button type="button" data-go="activity"><span class="icon" data-icon="history"></span><span>Activitate<span class="muted small block">Ce s-a curățat și verificat</span></span></button></li>
+        <li><button type="button" data-go="rules"><span class="icon" data-icon="text_grammar_error"></span><span>Reguli<span class="muted small block">Ce marchează verificarea, expresiile tale</span></span></button></li>
+        <li><button type="button" data-go="settings"><span class="icon" data-icon="settings"></span><span>Setări<span class="muted small block">Aspect, curățare, formatare</span></span></button></li>
+      </ul>
+      <p id="version" class="muted small spaced"></p>
     </section>
 
-    <section class="group">
-      <h3>Formatare</h3>
-      <div class="field">
-        <label for="profile">Profil</label>
-        <select id="profile"></select>
-      </div>
-      <p id="profile-desc" class="muted small"></p>
-      <div id="custom-profile" hidden>
-        <div class="field"><label for="cp-font">Font</label><input type="text" id="cp-font"></div>
-        <div class="grid">
-          <div class="field"><label for="cp-size">Mărime text, pt</label><input type="number" id="cp-size" step="0.5" inputmode="decimal"></div>
-          <div class="field"><label for="cp-line_spacing">Interlinie</label><input type="number" id="cp-line_spacing" step="0.05" inputmode="decimal"></div>
-          <div class="field"><label for="cp-indent_cm">Alineat, cm</label><input type="number" id="cp-indent_cm" step="0.05" inputmode="decimal"></div>
-          <div class="field"><label for="cp-table_size">Text în tabele, pt</label><input type="number" id="cp-table_size" step="0.5" inputmode="decimal"></div>
-          <div class="field"><label for="cp-margin_left">Margine stânga, mm</label><input type="number" id="cp-margin_left" inputmode="numeric"></div>
-          <div class="field"><label for="cp-margin_right">Margine dreapta, mm</label><input type="number" id="cp-margin_right" inputmode="numeric"></div>
-          <div class="field"><label for="cp-margin_top">Margine sus, mm</label><input type="number" id="cp-margin_top" inputmode="numeric"></div>
-          <div class="field"><label for="cp-margin_bottom">Margine jos, mm</label><input type="number" id="cp-margin_bottom" inputmode="numeric"></div>
-        </div>
-      </div>
+    <section class="page" data-page="activity" hidden>
+      <div id="activity"></div>
+      <p id="activity-empty" class="empty muted small">Încă nu ai curățat sau verificat nimic.</p>
+      <button type="button" id="activity-clear" class="link" hidden>Golește istoricul</button>
     </section>
 
-    <section class="group">
-      <h3>Verificare</h3>
-      <p class="muted small">Ce marchează verificarea.</p>
+    <section class="page" data-page="rules" hidden>
+      <h2>Tipurile de locuri marcate</h2>
       <div id="kinds"></div>
+      <h2 class="spaced">Expresiile tale</h2>
+      <p class="muted small">Verificarea le marchează oriunde apar, fără să conteze literele mari.</p>
+      <ul id="phrases" class="list"></ul>
+      <form class="inline-form" id="phrase-form">
+        <label for="phrase-text" class="sr-only">Expresia</label>
+        <input type="text" id="phrase-text" placeholder="de exemplu „în concluzie”" maxlength="120" required>
+        <label for="phrase-kind" class="sr-only">Tipul</label>
+        <select id="phrase-kind"></select>
+        <button type="submit" class="secondary">Adaugă</button>
+      </form>
+      <div id="suggested" class="chips"></div>
     </section>
 
-    <p class="muted small settings-note">Setările se salvează pe telefon imediat.</p>
-  </div>
+    <section class="page" data-page="settings" hidden>
+      <section class="group">
+        <h2>Aspect</h2>
+        <div class="field">
+          <label for="style">Stilul</label>
+          <select id="style">
+            <option value="win11">Windows 11</option>
+            <option value="win10">Windows 10</option>
+            <option value="win7">Windows 7</option>
+            <option value="xp">Windows XP</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="theme">Tema</label>
+          <select id="theme">
+            <option value="light">Luminoasă</option>
+            <option value="dark">Întunecată</option>
+            <option value="system">Ca sistemul</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="accent">Culoarea de accent</label>
+          <select id="accent">
+            <option value="stil">Culoarea stilului</option>
+            <option value="verde">Verde</option>
+            <option value="albastru">Albastru</option>
+            <option value="turcoaz">Turcoaz</option>
+            <option value="grafit">Grafit</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>Curățare</h2>
+        <label class="check"><input type="checkbox" id="opt-ai" checked> Curăță urmele AI și XML</label>
+        <label class="check"><input type="checkbox" id="opt-deep" checked> Șterge și textul invizibil sau ascuns și reviziile</label>
+        <label class="check"><input type="checkbox" id="opt-rm" checked> Aplică formatarea academică (profilul de mai jos)</label>
+        <label class="check"><input type="checkbox" id="opt-toc" checked> Inserează cuprins automat</label>
+        <div class="field">
+          <label for="header">Text în antetul paginii</label>
+          <input type="text" id="header" placeholder="Gol: antetul existent rămâne">
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>Formatare</h2>
+        <div class="field">
+          <label for="profile">Profil</label>
+          <select id="profile"></select>
+        </div>
+        <p id="profile-desc" class="muted small"></p>
+        <div id="custom-profile" hidden>
+          <div class="field"><label for="cp-font">Font</label><input type="text" id="cp-font"></div>
+          <div class="grid">
+            <div class="field"><label for="cp-size">Mărime text, pt</label><input type="number" id="cp-size" step="0.5" inputmode="decimal"></div>
+            <div class="field"><label for="cp-line_spacing">Interlinie</label><input type="number" id="cp-line_spacing" step="0.05" inputmode="decimal"></div>
+            <div class="field"><label for="cp-indent_cm">Alineat, cm</label><input type="number" id="cp-indent_cm" step="0.05" inputmode="decimal"></div>
+            <div class="field"><label for="cp-table_size">Text în tabele, pt</label><input type="number" id="cp-table_size" step="0.5" inputmode="decimal"></div>
+            <div class="field"><label for="cp-margin_left">Margine stânga, mm</label><input type="number" id="cp-margin_left" inputmode="numeric"></div>
+            <div class="field"><label for="cp-margin_right">Margine dreapta, mm</label><input type="number" id="cp-margin_right" inputmode="numeric"></div>
+            <div class="field"><label for="cp-margin_top">Margine sus, mm</label><input type="number" id="cp-margin_top" inputmode="numeric"></div>
+            <div class="field"><label for="cp-margin_bottom">Margine jos, mm</label><input type="number" id="cp-margin_bottom" inputmode="numeric"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>Verificare</h2>
+        <button type="button" class="link" data-go="rules">Ce se marchează și expresiile tale</button>
+      </section>
+      <p class="muted small spaced">Setările se salvează pe telefon imediat.</p>
+    </section>
+  </main>
+
+  <nav class="tabs" aria-label="Navigare">
+    <button type="button" data-tab="home"><span class="icon" data-icon="home"></span>Acasă</button>
+    <button type="button" data-tab="clean"><span class="icon" data-icon="broom"></span>Curățare</button>
+    <button type="button" data-tab="check"><span class="icon" data-icon="document_search"></span>Verificare</button>
+    <button type="button" data-tab="groups"><span class="icon" data-icon="people_team"></span>Grupe</button>
+    <button type="button" data-tab="more"><span class="icon" data-icon="text_bullet_list"></span>Mai mult</button>
+  </nav>
 </body>
 </html>

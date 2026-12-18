@@ -103,8 +103,11 @@ Folderul `web/` conține o pagină care rulează același cod Python direct în
 browser, prin [Pyodide](https://pyodide.org). Documentul nu se trimite
 nicăieri: se procesează pe telefon. După prima deschidere pagina merge și
 fără internet și se poate adăuga pe ecranul principal („Adaugă pe ecranul
-de pornire”). Are și Mistake-Finder și foaia de titlu; lipsește doar
-exportul PDF (are nevoie de Word).
+de pornire”). Paginile sunt ca la PC, cu navigarea jos: Acasă, Curățare,
+Verificare, Grupe, iar în „Mai mult” Activitate, Reguli și Setări. Stilul
+(Windows 11/10/7/XP), tema și accentul se aleg în Setări. Grupele, studenții
+și lucrările lor stau pe telefon (IndexedDB), fiecare student cu dosarul lui.
+Lipsesc exportul PDF (are nevoie de Word) și citirea .pdf/.pptx.
 
 ```
 python web/build_site.py
@@ -112,7 +115,8 @@ python web/serve.py
 ```
 
 Prima comandă pune în `web/_site` pagina, Pyodide 314.0.8 și modulele din
-`docxclean/` (fără `gui.py` și `pdf_export.py`). A doua o deschide la
+`docxclean/` (fără `gui.py`, `pdf_export.py`, `integration.py` și
+`single_instance.py`, care au nevoie de Windows) și iconițele Fluent. A doua o deschide la
 http://127.0.0.1:8000. Pentru telefon, conținutul lui `web/_site` se pune
 pe orice hosting static cu HTTPS (GitHub Pages, Netlify). CI-ul îl
 construiește la fiecare push (artefactul `DocxCleanMD-web`).

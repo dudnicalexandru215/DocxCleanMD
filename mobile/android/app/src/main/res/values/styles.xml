@@ -16,11 +16,11 @@
     </style>
 
 
-    <!-- Ecranul de pornire: iconul aplicației pe fundalul paginii (#f4f5f2), ca
+    <!-- Ecranul de pornire: iconul aplicației pe fundalul paginii (#f3f3f3, stilul Windows 11), ca
          trecerea la pagina încărcată să nu clipească alb-negru. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
-        <item name="windowSplashScreenBackground">#F4F5F2</item>
+        <item name="windowSplashScreenBackground">#F3F3F3</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>

@@ -1,6 +1,6 @@
 // Interfața versiunii pentru telefon. Python (Pyodide) rulează în worker.js; aici
-// alegem fișierele, trimitem octeții și arătăm rezultatul. Aceleași moduri ca la
-// PC: „Curățare” și „Verificare”, fiecare cu un singur buton principal.
+// alegem fișierele, trimitem octeții și arătăm rezultatul. Aceleași pagini ca la PC:
+// Acasă, Curățare, Verificare, Grupe, Activitate, Reguli și Setări, cu navigarea jos.
 "use strict";
 
 const $ = (id) => document.getElementById(id);
@@ -12,6 +12,7 @@ let mode = "clean";
 let engineReady = false;
 let busy = false;
 let profiles = null;            // profilurile incluse, de la Python
+let lastClean = null;           // { original: File, name, bytes } pentru „Înainte și după”
 // în aplicația Android (Capacitor) un link <a download> nu funcționează în
 // WebView: salvarea trece prin foaia „Trimite”
 const NATIVE = window.Capacitor?.isNativePlatform?.() === true;
@@ -28,16 +29,25 @@ const VERDICTS = {
   none: ["Nicio amprentă de generator", "none"],
   na: ["Fără amprentă: nu e .docx", "low"],
 };
+const RISK_ORDER = ["confirmed_programmatic", "likely_programmatic", "suspect_programmatic", "weak_fingerprint", "na", "none"];
 const KIND_LABELS = { ai: "Urmă AI", ai_style: "Stil tipic AI", copy: "Semn de copiere", typo: "Greșeală de scriere" };
 // la fel ca HIGH_SHARE și MIN_SHOWN din docxclean/compare.py
 const HIGH_SHARE = 30;
 const MIN_SHOWN = 5;
+// la fel ca SUGGESTED din docxclean/ui/pages/rules.py
+const SUGGESTED = ["este important de menționat", "în concluzie", "joacă un rol crucial",
+  "în era digitală", "nu în ultimul rând", "în lumea de astăzi", "un aspect esențial", "merită subliniat"];
+const HISTORY_MAX = 50;         // ca MAX_ENTRIES din docxclean/history.py
+const HISTORY_KINDS = { clean: "Curățare", check: "Verificare", compare: "Comparare", title: "Foaia de titlu", group: "Grupe" };
 
 // --- setări ---
 const DEFAULTS = {
-  theme: "light", ai: true, deep: true, rm: true, toc: true, header: "",
-  profile: "ctf", custom: null, kinds: Object.keys(KIND_LABELS),
+  style: "win11", theme: "light", accent: "stil",
+  ai: true, deep: true, rm: true, toc: true, header: "",
+  profile: "ctf", custom: null, kinds: Object.keys(KIND_LABELS), phrases: [],
 };
+const STYLES = ["win11", "win10", "win7", "xp"];
+const ACCENTS = ["stil", "verde", "albastru", "turcoaz", "grafit"];
 let settings = loadSettings();
 
 function loadSettings() {
@@ -62,12 +72,89 @@ function saveSettings() {
 
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 function applyTheme() {
+  const root = document.documentElement;
   const dark = settings.theme === "dark" || (settings.theme === "system" && darkQuery.matches);
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  document.querySelector('meta[name="theme-color"]').content = dark ? "#161917" : "#f4f5f2";
+  root.dataset.theme = dark ? "dark" : "light";
+  root.dataset.style = STYLES.includes(settings.style) ? settings.style : "win11";
+  root.dataset.accent = ACCENTS.includes(settings.accent) ? settings.accent : "stil";
+  // bara de stare a telefonului ia culoarea barei de sus
+  const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
+  if (bg) document.querySelector('meta[name="theme-color"]').content = bg;
 }
 darkQuery.addEventListener("change", applyTheme);
 applyTheme();
+
+// iconițele: fiecare <span class="icon" data-icon="..."> primește fișierul ca mască
+function paintIcons(root = document) {
+  for (const node of root.querySelectorAll(".icon[data-icon]")) {
+    node.style.setProperty("--src", `url("icons/${node.dataset.icon}.svg")`);
+    node.setAttribute("aria-hidden", "true");
+  }
+}
+
+// --- istoricul (pagina Activitate), pe telefon ---
+function loadHistory() {
+  try {
+    const items = JSON.parse(localStorage.getItem("docxclean-history") || "[]");
+    return Array.isArray(items) ? items : [];
+  } catch {
+    return [];
+  }
+}
+
+function addHistory(kind, names, summary) {
+  const items = loadHistory();
+  items.unshift({ kind, files: names, summary, when: Date.now() });
+  localStorage.setItem("docxclean-history", JSON.stringify(items.slice(0, HISTORY_MAX)));
+  renderRecent();
+}
+
+// „Azi”, „Ieri” sau data, ca day_label din docxclean/history.py
+function dayLabel(when) {
+  const day = new Date(when);
+  const today = new Date();
+  const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diff = Math.round((start(today) - start(day)) / 86400000);
+  if (diff === 0) return "Azi";
+  if (diff === 1) return "Ieri";
+  return day.toLocaleDateString("ro-MD", { day: "numeric", month: "long", year: "numeric" });
+}
+
+const timeOf = (when) => new Date(when).toLocaleTimeString("ro-MD", { hour: "2-digit", minute: "2-digit" });
+
+function historyRow(item) {
+  const li = el("li");
+  const text = el("span", undefined, "name");
+  text.append(el("span", item.files.join(", ")),
+    el("span", `${HISTORY_KINDS[item.kind] || item.kind}, ${timeOf(item.when)}. ${item.summary}`, "muted small block"));
+  li.append(text);
+  return li;
+}
+
+function renderRecent() {
+  const items = loadHistory().slice(0, 5);
+  $("recent").replaceChildren(...items.map(historyRow));
+  $("recent-empty").hidden = items.length > 0;
+}
+
+function renderActivity() {
+  const items = loadHistory();
+  const box = $("activity");
+  box.replaceChildren();
+  let day = null;
+  let ul = null;
+  for (const item of items) {
+    const label = dayLabel(item.when);
+    if (label !== day) {
+      day = label;
+      ul = el("ul", undefined, "list");
+      box.append(el("p", label, "day"), ul);
+    }
+    ul.append(historyRow(item));
+  }
+  $("activity-empty").hidden = items.length > 0;
+  $("activity-clear").hidden = items.length === 0;
+}
 
 // --- legătura cu workerul ---
 async function request(type, { file, files: many, options, onProgress } = {}) {
@@ -106,6 +193,7 @@ worker.onmessage = (event) => {
     refreshButtons();
     buildTitleForm();
     loadProfiles();
+    if (current === "student") renderStudent();
     return;
   }
   if (msg.type === "fatal") {
@@ -133,6 +221,21 @@ function el(tag, text, className) {
   return node;
 }
 
+function button(text, className, onClick) {
+  const b = el("button", text, className);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function icon(name) {
+  const span = el("span", undefined, "icon");
+  span.dataset.icon = name;
+  span.style.setProperty("--src", `url("icons/${name}.svg")`);
+  span.setAttribute("aria-hidden", "true");
+  return span;
+}
+
 function list(items, className) {
   const ul = el("ul", undefined, className);
   for (const item of items) ul.append(el("li", item));
@@ -147,41 +250,119 @@ function count(n, one, many) {
 }
 
 const isDocx = (f) => f.name.toLowerCase().endsWith(".docx");
+const verdictOf = (code) => VERDICTS[code] || VERDICTS.none;
 
-// --- ecrane: principal, raport, setări. Butonul „înapoi” al telefonului le închide
-function showScreen(name) {
-  $("home").hidden = name !== "home";
-  $("report-view").hidden = name !== "report";
-  $("settings-view").hidden = name !== "settings";
+// --- navigarea: file de jos și pagini interioare. Butonul „înapoi” al telefonului
+// (și săgeata din bara de sus) întoarce la pagina de dinainte
+const TITLES = {
+  home: "DocxClean MD", work: "Curățare", review: "Înainte și după", report: "Raport",
+  groups: "Grupe", group: "Grupa", student: "Student", more: "Mai mult",
+  activity: "Activitate", rules: "Reguli", settings: "Setări",
+};
+const TAB_OF = { home: "home", groups: "groups", group: "groups", student: "groups",
+  more: "more", activity: "more", rules: "more", settings: "more" };
+let current = "home";
+let basePage = "home";          // pagina filei de jos, sub paginile interioare
+let depth = 0;                  // câte pagini interioare sunt deschise peste o filă
+const view = { group: null, student: null };   // grupa și studentul deschise
+let reportTitle = "";
+
+function render(page, title) {
+  current = page;
+  for (const section of document.querySelectorAll(".page")) section.hidden = section.dataset.page !== page;
+  // raportul și „Înainte și după” țin de fila din care s-au deschis
+  const tab = basePage === "work" ? mode : TAB_OF[basePage];
+  for (const b of document.querySelectorAll(".tabs button")) {
+    if (b.dataset.tab === tab) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  }
+  $("page-title").textContent = title || (page === "work" ? (mode === "clean" ? "Curățare" : "Verificare") : TITLES[page]);
+  $("back").hidden = depth === 0;
   window.scrollTo(0, 0);
+  if (page === "home") renderRecent();
+  if (page === "activity") renderActivity();
+  if (page === "rules") renderRules();
+  if (page === "groups") renderGroups();
+  if (page === "group") renderGroup();
+  if (page === "student") renderStudent();
 }
 
-function openScreen(name) {
-  history.pushState({ screen: name }, "");
-  showScreen(name);
+function titleOf(page) {
+  if (page === "group") return view.group?.name;
+  if (page === "student") return view.student?.name;
+  if (page === "report") return reportTitle;
+  return undefined;
 }
 
-window.addEventListener("popstate", (e) => showScreen(e.state?.screen || "home"));
-for (const back of document.querySelectorAll("[data-back]")) {
-  back.addEventListener("click", () => history.back());
+// o filă de jos: istoricul paginilor interioare se golește
+function openTab(tab) {
+  if (busy && (tab === "clean" || tab === "check") && tab !== mode) return;
+  if (depth > 0) {
+    const steps = depth;
+    depth = 0;
+    ignorePop = true;
+    history.go(-steps);
+  }
+  if (tab === "clean" || tab === "check") {
+    setMode(tab);
+    basePage = "work";
+  } else {
+    basePage = tab;
+  }
+  render(basePage);
+}
+
+function openPage(page) {
+  depth += 1;
+  history.pushState({ page, group: view.group?.id, student: view.student?.id }, "");
+  render(page, titleOf(page));
+}
+
+let ignorePop = false;
+window.addEventListener("popstate", (e) => {
+  if (ignorePop) {
+    ignorePop = false;
+    return;
+  }
+  depth = Math.max(0, depth - 1);
+  const page = e.state?.page;
+  if (page) render(page, titleOf(page));
+  else render(basePage);
+});
+$("back").addEventListener("click", () => history.back());
+
+function go(target) {
+  if (target === "clean" || target === "check" || target === "groups" || target === "home") {
+    openTab(target);
+  } else if (target === "title") {
+    openTab("clean");
+    $("title-panel").hidden = false;
+    if (!files.length) $("result").replaceChildren(el("p", "Alege documentul la care adaugi foaia de titlu.", "muted"));
+  } else {
+    openPage(target);
+  }
+}
+for (const node of document.querySelectorAll("[data-go]")) {
+  node.addEventListener("click", () => go(node.dataset.go));
+}
+for (const b of document.querySelectorAll(".tabs button")) {
+  b.addEventListener("click", () => openTab(b.dataset.tab));
 }
 
 function showReport(title, verdict, html, actions) {
-  $("report-title").textContent = title;
+  reportTitle = title;
   $("report-verdict").textContent = verdict.text;
   $("report-verdict").className = "report-verdict " + (verdict.kind || "");
   // raportul are doar HTML și CSS; sandbox fără scripturi, ca un document străin
   $("report-frame").srcdoc = html;
   $("report-actions").replaceChildren(...actions);
-  openScreen("report");
+  openPage("report");
 }
 
 // --- mod și listă de fișiere ---
 function setMode(next) {
+  if (mode === next) return;
   mode = next;
-  for (const b of document.querySelectorAll(".modes button")) {
-    b.setAttribute("aria-checked", String(b.dataset.mode === mode));
-  }
   $("secondary-clean").hidden = mode !== "clean";
   $("secondary-check").hidden = mode !== "check";
   $("title-panel").hidden = true;
@@ -205,6 +386,7 @@ function setFiles(chosen) {
   $("files-title").textContent = count(files.length, "document", "documente");
   $("drop-title").textContent = files.length ? "Alege alte documente" : "Alege documentele";
   $("result").replaceChildren();
+  lastClean = null;
   if (skipped) {
     $("result").append(el("p",
       `${count(skipped, "fișier ignorat", "fișiere ignorate")}: pe telefon se deschid ${EXTS.slice(0, 3).join(", ")}.`, "warn"));
@@ -234,6 +416,8 @@ function refreshButtons() {
   $("group").disabled = !idle || n < 2;
   $("versions").disabled = !idle || n !== 2;
   $("clear").disabled = busy;
+  $("group-compare").disabled = !idle;
+  $("student-check").disabled = !idle || !studentHasNew;
 }
 
 function startBusy() {
@@ -264,10 +448,14 @@ function updateSummary() {
     $("summary").textContent = parts.length ? parts.join(", ") : "Nicio curățare pornită";
   } else {
     const kinds = settings.kinds.filter((k) => k in KIND_LABELS);
-    $("summary").textContent = kinds.length === 4 ? "Se marchează toate tipurile"
+    let text = kinds.length === 4 ? "Se marchează toate tipurile"
       : "Se marchează: " + kinds.map((k) => KIND_LABELS[k].toLowerCase()).join(", ");
+    if (settings.phrases.length) text += `, plus ${count(settings.phrases.length, "expresie proprie", "expresii proprii")}`;
+    $("summary").textContent = text;
   }
 }
+
+const checkOptions = () => ({ kinds: settings.kinds, phrases: settings.phrases });
 
 // --- Curățare ---
 function cleanOptions() {
@@ -307,6 +495,8 @@ async function cleanAll() {
     }
   }
   endBusy();
+  const ok = done.filter((d) => !d.error).length;
+  if (ok) addHistory("clean", files.map((f) => f.name), count(ok, "document curățat", "documente curățate"));
   if (total === 1) showCleaned(done[0]);
   else showCleanBatch(done);
 }
@@ -318,7 +508,9 @@ function showCleaned({ file, msg, error }) {
     return;
   }
   const r = msg.result;
-  result.replaceChildren(el("h3", r.out_name, "ok"), saveButton(r.out_name, msg.bytes));
+  lastClean = { original: file, name: r.out_name, bytes: new Uint8Array(msg.bytes) };
+  result.replaceChildren(el("h3", r.out_name, "ok"), saveButton(r.out_name, lastClean.bytes),
+    button("Înainte și după", "secondary", openReview));
   if (r.changes.length) result.append(el("p", "Ce s-a schimbat:"), list(r.changes));
   else result.append(el("p", "Documentul era deja curat.", "muted"));
   if (r.issues.length) {
@@ -327,7 +519,7 @@ function showCleaned({ file, msg, error }) {
 }
 
 // mai multe fișiere: întâi erorile, apoi cele cu cele mai multe lucruri de
-// verificat, ca la PC (_batch_clean_lines din docxclean/ui/main_window.py)
+// verificat, ca la PC
 function showCleanBatch(done) {
   const failed = done.filter((d) => d.error);
   const ok = done.filter((d) => !d.error).sort((a, b) => b.msg.result.issues.length - a.msg.result.issues.length);
@@ -357,7 +549,7 @@ async function scanOne() {
   result.replaceChildren(el("p", "Se scanează...", "muted"));
   try {
     const { result: r } = await request("scan", { file: files[0] });
-    const [title, level] = VERDICTS[r.verdict_code] || VERDICTS.none;
+    const [title, level] = verdictOf(r.verdict_code);
     const details = el("details");
     details.append(el("summary", "Arată raportul complet"), el("pre", r.report));
     const facts = [
@@ -369,6 +561,84 @@ async function scanOne() {
     result.replaceChildren(el("p", title, `verdict ${level}`), el("p", r.verdict_ro), list(facts), details);
   } catch (err) {
     result.replaceChildren(el("p", err.message, "err"));
+  }
+  endBusy();
+}
+
+// --- Înainte și după: fiecare schimbare a curățării se poate respinge ---
+const CHANGE_KINDS = { changed: "Paragraf schimbat", removed: "Paragraf șters", added: "Paragraf adăugat" };
+let reviewChanges = [];
+const rejected = new Set();
+
+async function openReview() {
+  if (!lastClean) return;
+  startBusy();
+  try {
+    const cleaned = new File([lastClean.bytes], lastClean.name, { type: DOCX_MIME });
+    const { result: r } = await request("review", { files: [lastClean.original, cleaned] });
+    reviewChanges = r.changes;
+    rejected.clear();
+    renderReview();
+    openPage("review");
+  } catch (err) {
+    $("result").append(el("p", err.message, "err"));
+  }
+  endBusy();
+}
+
+function renderReview() {
+  const ul = $("review-list");
+  ul.replaceChildren();
+  $("review-note").textContent = reviewChanges.length
+    ? `${count(reviewChanges.length, "schimbare", "schimbări")} în text. Respinge ce nu vrei să păstrezi; formatarea nu se arată aici.`
+    : "Curățarea nu a schimbat textul, doar formatarea.";
+  for (const c of reviewChanges) {
+    const li = el("li");
+    li.append(el("span", CHANGE_KINDS[c.kind], "kind"));
+    if (c.old) li.append(el("del", c.old));
+    if (c.new) li.append(el("ins", c.new));
+    const toggle = button("Respinge", "secondary", () => {
+      if (rejected.has(c.id)) rejected.delete(c.id);
+      else rejected.add(c.id);
+      const off = rejected.has(c.id);
+      li.classList.toggle("rejected", off);
+      toggle.textContent = off ? "Păstrează" : "Respinge";
+      toggle.setAttribute("aria-pressed", String(off));
+      renderReviewActions();
+    });
+    toggle.setAttribute("aria-pressed", "false");
+    li.append(toggle);
+    ul.append(li);
+  }
+  renderReviewActions();
+}
+
+function renderReviewActions() {
+  const box = $("review-actions");
+  if (!reviewChanges.length) {
+    box.replaceChildren();
+    return;
+  }
+  const apply = button(rejected.size ? `Pune la loc ${count(rejected.size, "schimbare", "schimbări")}` : "Nimic de pus la loc",
+    "primary", applyReview);
+  apply.disabled = rejected.size === 0 || busy;
+  box.replaceChildren(apply);
+}
+
+async function applyReview() {
+  startBusy();
+  try {
+    const cleaned = new File([lastClean.bytes], lastClean.name, { type: DOCX_MIME });
+    const { result: r, bytes } = await request("review_apply", {
+      files: [lastClean.original, cleaned], options: { rejected: [...rejected] } });
+    lastClean.bytes = new Uint8Array(bytes);
+    $("review-actions").replaceChildren(
+      el("p", `${count(r.undone, "schimbare pusă", "schimbări puse")} la loc.`, "ok"),
+      saveButton(lastClean.name, lastClean.bytes));
+    $("result").replaceChildren(el("h3", lastClean.name, "ok"), saveButton(lastClean.name, lastClean.bytes),
+      el("p", `După „Înainte și după”: ${count(r.undone, "schimbare respinsă", "schimbări respinse")}.`, "muted"));
+  } catch (err) {
+    $("review-actions").append(el("p", err.message, "err"));
   }
   endBusy();
 }
@@ -386,7 +656,7 @@ async function checkAll() {
       ? `Verific documentul ${i + 1} din ${files.length}` : "Caut greșelile și urmele AI";
     $("progress-bar").value = i / files.length;
     try {
-      const msg = await request("check", { file, options: { kinds: settings.kinds } });
+      const msg = await request("check", { file, options: checkOptions() });
       rowState(i, count(msg.result.total, "loc", "locuri"), msg.result.total ? "" : "ok");
       reports.push({ file, msg });
     } catch (err) {
@@ -395,28 +665,31 @@ async function checkAll() {
     }
   }
   endBusy();
+  const ok = reports.filter((r) => !r.error);
+  if (ok.length) {
+    const risky = ok.filter((r) => verdictOf(r.msg.result.verdict_code)[1] === "high").length;
+    addHistory("check", files.map((f) => f.name),
+      count(ok.length, "document verificat", "documente verificate") + (risky ? `, ${risky} cu risc ridicat` : ""));
+  }
   if (files.length === 1) {
     if (reports[0].error) result.replaceChildren(el("p", reports[0].error, "err"));
-    else openCheckReport(reports[0]);
+    else openCheckReport(reports[0].file.name, reports[0].msg.result, reports[0].msg.bytes);
     return;
   }
   showCheckBatch(reports);
 }
 
-function openCheckReport({ file, msg }) {
-  const r = msg.result;
-  const reportName = r.out_name.replace(/\.docx$/i, ".html");
-  const level = (VERDICTS[r.verdict_code] || VERDICTS.none)[1];
-  showReport(file.name, { text: r.verdict, kind: level }, r.html, [
-    saveButton(r.out_name, msg.bytes),
-    saveButton(reportName, new TextEncoder().encode(r.html), "text/html", "secondary"),
-    el("p", "Copia .docx are aceleași locuri evidențiate, cu comentarii pe margine.", "muted small"),
-  ]);
+function openCheckReport(name, r, bytes) {
+  const stem = (r.out_name || name).replace(/\.\w+$/, "").replace(/_Verificare$/, "");
+  const reportName = `${stem}_Verificare.html`;
+  const actions = [];
+  if (bytes) actions.push(saveButton(r.out_name, bytes));
+  actions.push(saveButton(reportName, new TextEncoder().encode(r.html), "text/html", bytes ? "secondary" : "primary"));
+  if (bytes) actions.push(el("p", "Copia .docx are aceleași locuri evidențiate, cu comentarii pe margine.", "muted small"));
+  showReport(name, { text: r.verdict, kind: verdictOf(r.verdict_code)[1] }, r.html, actions);
 }
 
 // mai multe lucrări: un tabel, cele mai riscante primele (ca rezumatul de la PC)
-const RISK_ORDER = ["confirmed_programmatic", "likely_programmatic", "suspect_programmatic", "weak_fingerprint", "na", "none"];
-
 function showCheckBatch(reports) {
   const ok = reports.filter((r) => !r.error).sort((a, b) =>
     RISK_ORDER.indexOf(a.msg.result.verdict_code) - RISK_ORDER.indexOf(b.msg.result.verdict_code)
@@ -428,12 +701,9 @@ function showCheckBatch(reports) {
   for (const rep of ok) {
     const r = rep.msg.result;
     const row = el("tr");
-    const open = el("button", rep.file.name, "link");
-    open.type = "button";
-    open.addEventListener("click", () => openCheckReport(rep));
     const name = el("td");
-    name.append(open);
-    const [title, level] = VERDICTS[r.verdict_code] || VERDICTS.none;
+    name.append(button(rep.file.name, "link", () => openCheckReport(rep.file.name, r, rep.msg.bytes)));
+    const [title, level] = verdictOf(r.verdict_code);
     row.append(name, el("td", title, level === "high" ? "err" : level === "mid" ? "warn" : ""),
       el("td", String(r.total), "num"));
     table.append(row);
@@ -446,21 +716,29 @@ function showCheckBatch(reports) {
   }
 }
 
+function groupVerdict(r) {
+  const shown = r.pairs.filter((p) => p.share >= MIN_SHOWN);
+  const high = shown.filter((p) => p.share >= HIGH_SHARE).length;
+  const text = shown.length === 0
+    ? "Nicio pereche cu text comun peste " + MIN_SHOWN + "%"
+    : `${count(shown.length, "pereche are", "perechi au")} text comun` + (high ? `, ${high} peste ${HIGH_SHARE}%` : "");
+  return { text, kind: high ? "high" : "", high };
+}
+
+const GROUP_NOTE = "Procentul arată ce parte din lucrarea mai scurtă se regăsește în cealaltă. Textul comun tuturor (cerințe, citate) nu se numără.";
+
 async function compareGroup() {
   startBusy();
   $("result").replaceChildren(el("p", `Compar ${count(files.length, "lucrare", "lucrări")} între ele...`, "muted"));
   try {
     const { result: r } = await request("compare_group", { files });
-    const shown = r.pairs.filter((p) => p.share >= MIN_SHOWN);
-    const high = shown.filter((p) => p.share >= HIGH_SHARE).length;
-    const text = shown.length === 0
-      ? "Nicio pereche cu text comun peste " + MIN_SHOWN + "%"
-      : `${count(shown.length, "pereche are", "perechi au")} text comun` + (high ? `, ${high} peste ${HIGH_SHARE}%` : "");
+    const verdict = groupVerdict(r);
     $("result").replaceChildren();
     for (const e of r.errors) $("result").append(el("p", `${e.name}: ${e.error}`, "err"));
-    showReport("Comparare între lucrări", { text, kind: high ? "err" : "" }, r.html, [
+    addHistory("compare", files.map((f) => f.name), verdict.text);
+    showReport("Comparare între lucrări", verdict, r.html, [
       saveButton("Comparare_grup.html", new TextEncoder().encode(r.html), "text/html", "secondary"),
-      el("p", "Procentul arată ce parte din lucrarea mai scurtă se regăsește în cealaltă. Textul comun tuturor (cerințe, citate) nu se numără.", "muted small"),
+      el("p", GROUP_NOTE, "muted small"),
     ]);
   } catch (err) {
     $("result").replaceChildren(el("p", err.message, "err"));
@@ -478,6 +756,7 @@ async function compareVersions() {
     const changes = r.inserted + r.deleted;
     const text = changes === 0 ? "Versiunile au același text."
       : `${count(r.inserted, "cuvânt adăugat", "cuvinte adăugate")}, ${count(r.deleted, "cuvânt șters", "cuvinte șterse")}.`;
+    addHistory("compare", [old.name, recent.name], text);
     $("result").replaceChildren(el("h3", r.out_name, "ok"), el("p", text),
       el("p", `Veche: ${old.name}. Nouă: ${recent.name}. Deschide fișierul în Word: diferențele apar ca modificări urmărite.`, "muted small"),
       saveButton(r.out_name, bytes));
@@ -510,17 +789,15 @@ function saveButton(name, bytes, mime = DOCX_MIME, kind = "primary") {
     link.download = name;
     return link;
   }
-  const button = el("button", `Salvează sau trimite ${name}`, kind);
-  button.type = "button";
   bytes = new Uint8Array(bytes);
-  button.addEventListener("click", () => shareNative(name, bytes).catch((err) => {
+  const b = button(`Salvează sau trimite ${name}`, kind, () => shareNative(name, bytes).catch((err) => {
     // închiderea foii fără alegere vine tot ca eroare: nu e nimic de arătat
     if (!/cancel/i.test(String(err?.message))) {
       console.error(err);
-      button.after(el("p", "Nu am putut salva fișierul. Încearcă din nou.", "err"));
+      b.after(el("p", "Nu am putut salva fișierul. Încearcă din nou.", "err"));
     }
   }));
-  return button;
+  return b;
 }
 
 // --- foaia de titlu ---
@@ -528,6 +805,7 @@ async function buildTitleForm() {
   const { result: fields } = await request("title_fields");
   const saved = JSON.parse(localStorage.getItem("docxclean-title") || "{}");
   const box = $("title-fields");
+  box.replaceChildren();
   for (const f of fields) {
     const wrap = el("div", undefined, "field");
     const label = el("label", f.label + (f.required ? " *" : ""));
@@ -553,6 +831,7 @@ async function makeTitle(event) {
   try {
     const { result: r, bytes } = await request("title", { file: files[0], options: values });
     const note = r.replaced ? "Foaia de titlu veche a fost înlocuită." : "Foaia de titlu a fost adăugată la început.";
+    addHistory("title", [files[0].name], note);
     result.replaceChildren(el("h3", r.out_name, "ok"), saveButton(r.out_name, bytes), el("p", note, "muted"));
     $("title-panel").hidden = true;
   } catch (err) {
@@ -561,35 +840,263 @@ async function makeTitle(event) {
   endBusy();
 }
 
-// --- ecranul Setări ---
-const CUSTOM_FIELDS = ["size", "line_spacing", "indent_cm", "table_size",
-  "margin_left", "margin_right", "margin_top", "margin_bottom"];
+// --- Grupe: grupe, studenți și dosarul fiecărui student, în IndexedDB ---
+// Lucrările stau pe telefon ca Blob, cu rezultatul ultimei verificări lângă ele.
+const DB_NAME = "docxclean";
+const DB_VERSION = 1;
+let dbPromise = null;
 
-async function loadProfiles() {
-  const { result } = await request("profiles");
-  profiles = result;
-  const select = $("profile");
-  for (const p of profiles.builtin) select.append(new Option(p.label, p.id));
-  select.append(new Option("Profil propriu", CUSTOM));
-  if (settings.profile !== CUSTOM && !profiles.builtin.some((p) => p.id === settings.profile)) {
-    settings.profile = profiles.default;
-  }
-  for (const key of CUSTOM_FIELDS) {
-    const [min, max] = profiles.limits[key];
-    Object.assign($("cp-" + key), { min, max });
-  }
-  fillSettings();
-  updateSummary();
+function db() {
+  dbPromise ??= new Promise((resolve, reject) => {
+    const open = indexedDB.open(DB_NAME, DB_VERSION);
+    open.onupgradeneeded = () => {
+      const base = open.result;
+      base.createObjectStore("groups", { keyPath: "id", autoIncrement: true });
+      base.createObjectStore("students", { keyPath: "id", autoIncrement: true }).createIndex("group", "groupId");
+      base.createObjectStore("docs", { keyPath: "id", autoIncrement: true }).createIndex("student", "studentId");
+    };
+    open.onsuccess = () => resolve(open.result);
+    open.onerror = () => reject(open.error);
+  });
+  return dbPromise;
 }
 
-function fillSettings() {
-  $("theme").value = settings.theme;
-  for (const key of ["ai", "deep", "rm", "toc"]) $("opt-" + key).checked = settings[key];
-  $("header").value = settings.header;
-  if (profiles) {
-    $("profile").value = settings.profile;
-    showProfile();
+async function tx(store, mode, work) {
+  const base = await db();
+  return new Promise((resolve, reject) => {
+    const t = base.transaction(store, mode);
+    const req = work(t.objectStore(store));
+    t.oncomplete = () => resolve(req?.result);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error || new Error("Spațiul de pe telefon s-a umplut."));
+  });
+}
+
+const dbAll = (store) => tx(store, "readonly", (s) => s.getAll());
+const dbBy = (store, index, key) => tx(store, "readonly", (s) => s.index(index).getAll(key));
+const dbPut = (store, value) => tx(store, "readwrite", (s) => s.put(value));
+const dbDelete = (store, id) => tx(store, "readwrite", (s) => s.delete(id));
+
+const byName = (a, b) => a.name.localeCompare(b.name, "ro");
+const newestFirst = (a, b) => b.added - a.added;
+const docFile = (doc, name = doc.name) => new File([doc.blob], name, { lastModified: doc.lastModified });
+
+function navRow(text, note, iconName, onClick, extra) {
+  const li = el("li");
+  const b = button("", "", onClick);
+  const body = el("span", undefined, "grow");
+  body.append(el("span", text), el("span", note, "muted small block"));
+  b.append(icon(iconName), body);
+  if (extra) b.append(extra);
+  b.append(icon("chevron_right"));
+  li.append(b);
+  return li;
+}
+
+async function renderGroups() {
+  const groups = (await dbAll("groups")).sort(byName);
+  const students = await dbAll("students");
+  $("group-list").replaceChildren(...groups.map((g) => {
+    const n = students.filter((s) => s.groupId === g.id).length;
+    return navRow(g.name, count(n, "student", "studenți"), "people_team", () => {
+      view.group = g;
+      openPage("group");
+    });
+  }));
+  $("groups-empty").hidden = groups.length > 0;
+}
+
+// cel mai mare risc din dosarul studentului, ca insignă în listă
+function worstPill(docs) {
+  const checked = docs.filter((d) => d.result);
+  if (!checked.length) return null;
+  const worst = checked.map((d) => d.result.verdict_code)
+    .sort((a, b) => RISK_ORDER.indexOf(a) - RISK_ORDER.indexOf(b))[0];
+  const [title, level] = verdictOf(worst);
+  return el("span", title, "pill " + (level === "none" ? "ok" : level));
+}
+
+async function renderGroup() {
+  if (!view.group) return;
+  const students = (await dbBy("students", "group", view.group.id)).sort(byName);
+  const rows = [];
+  for (const s of students) {
+    const docs = await dbBy("docs", "student", s.id);
+    rows.push(navRow(s.name, count(docs.length, "lucrare", "lucrări"), "person", () => {
+      view.student = s;
+      openPage("student");
+    }, worstPill(docs)));
   }
+  $("student-list").replaceChildren(...rows);
+  $("students-empty").hidden = students.length > 0;
+  $("group-result").replaceChildren();
+}
+
+let studentHasNew = false;
+
+async function renderStudent() {
+  if (!view.student) return;
+  const docs = (await dbBy("docs", "student", view.student.id)).sort(newestFirst);
+  studentHasNew = docs.some((d) => !d.result);
+  // stilul scrisului: lucrarea care nu seamănă cu celelalte ale aceluiași student
+  let outliers = new Set();
+  const metrics = Object.fromEntries(docs.filter((d) => d.result?.style && Object.keys(d.result.style).length)
+    .map((d) => [String(d.id), d.result.style]));
+  if (engineReady && Object.keys(metrics).length >= 3) {
+    try {
+      const { result } = await request("style_check", { options: { metrics } });
+      outliers = new Set(result.outliers);
+    } catch (err) {
+      console.warn("stilul nu s-a putut compara:", err);
+    }
+  }
+  $("doc-list").replaceChildren(...docs.map((d) => docRow(d, outliers.has(String(d.id)))));
+  $("docs-empty").hidden = docs.length > 0;
+  const checked = docs.filter((d) => d.result).length;
+  $("student-note").textContent = !docs.length ? ""
+    : checked < 3 ? "De la trei lucrări verificate se compară și stilul scrisului între ele."
+    : outliers.size ? `${count(outliers.size, "lucrare e scrisă", "lucrări sunt scrise")} altfel decât restul: merită citite cu atenție.`
+    : "Lucrările verificate au un stil asemănător.";
+  refreshButtons();
+}
+
+function docRow(doc, outlier) {
+  const li = el("li");
+  const body = el("span", undefined, "name");
+  const date = new Date(doc.added).toLocaleDateString("ro-MD", { day: "numeric", month: "short", year: "numeric" });
+  body.append(el("span", doc.name));
+  const note = el("span", undefined, "muted small block");
+  note.append(date);
+  if (doc.result) note.append(`, ${count(doc.result.total, "loc marcat", "locuri marcate")}`);
+  body.append(note);
+  if (outlier) body.append(el("span", "Stil diferit de celelalte lucrări", "warn small block"));
+  const side = el("span", undefined, "state");
+  if (doc.result) {
+    const [title, level] = verdictOf(doc.result.verdict_code);
+    side.append(button(title, "pill " + (level === "none" ? "ok" : level), () =>
+      openCheckReport(doc.name, doc.result, null)));
+  } else {
+    side.textContent = "neverificată";
+  }
+  const remove = button("", "icon-btn", async () => {
+    if (!confirm(`Ștergi „${doc.name}” din dosarul lui ${view.student.name}?`)) return;
+    await dbDelete("docs", doc.id);
+    renderStudent();
+  });
+  remove.setAttribute("aria-label", `Șterge ${doc.name}`);
+  remove.append(icon("delete"));
+  side.append(remove);
+  li.append(body, side);
+  return li;
+}
+
+async function addStudentDocs(chosen) {
+  const usable = Array.from(chosen).filter((f) => EXTS.some((ext) => f.name.toLowerCase().endsWith(ext)));
+  const have = new Set((await dbBy("docs", "student", view.student.id)).map((d) => d.name));
+  try {
+    for (const f of usable) {
+      if (have.has(f.name)) continue;      // aceeași lucrare adăugată de două ori
+      await dbPut("docs", { studentId: view.student.id, name: f.name, size: f.size, lastModified: f.lastModified,
+        added: Date.now(), blob: new Blob([await f.arrayBuffer()], { type: f.type }), result: null });
+    }
+  } catch (err) {
+    $("student-note").textContent = err.message || "Lucrarea nu s-a putut salva pe telefon.";
+    return;
+  }
+  $("student-file").value = "";
+  renderStudent();
+}
+
+async function checkStudent() {
+  const docs = (await dbBy("docs", "student", view.student.id)).filter((d) => !d.result);
+  startBusy();
+  let done = 0;
+  for (const doc of docs) {
+    $("student-note").textContent = `Verific ${doc.name} (${done + 1} din ${docs.length})...`;
+    try {
+      const { result: r } = await request("check", { file: docFile(doc), options: checkOptions() });
+      doc.result = { verdict_code: r.verdict_code, verdict: r.verdict, total: r.total, html: r.html,
+        style: r.style, out_name: r.out_name };
+      await dbPut("docs", doc);
+      done += 1;
+    } catch (err) {
+      $("student-note").textContent = `${doc.name}: ${err.message}`;
+    }
+  }
+  endBusy();
+  if (done) addHistory("group", docs.map((d) => d.name), `${view.student.name}: ${count(done, "lucrare verificată", "lucrări verificate")}`);
+  renderStudent();
+}
+
+// matricea grupei: cea mai nouă lucrare a fiecărui student, fiecare cu fiecare
+async function compareWholeGroup() {
+  const students = (await dbBy("students", "group", view.group.id)).sort(byName);
+  const latest = [];
+  for (const s of students) {
+    const docs = (await dbBy("docs", "student", s.id)).sort(newestFirst);
+    if (docs.length) latest.push({ student: s, doc: docs[0] });
+  }
+  const box = $("group-result");
+  if (latest.length < 2) {
+    box.replaceChildren(el("p", "Trebuie cel puțin doi studenți cu lucrări în dosar.", "warn"));
+    return;
+  }
+  startBusy();
+  box.replaceChildren(el("p", `Compar ${count(latest.length, "lucrare", "lucrări")}...`, "muted"));
+  // fișierul primește numele studentului: perechile vin înapoi cu numele lui
+  const names = latest.map((_x, i) => `${i + 1}`);
+  try {
+    const ext = (name) => name.slice(name.lastIndexOf("."));
+    const { result: r } = await request("compare_group", {
+      files: latest.map((x, i) => docFile(x.doc, names[i] + ext(x.doc.name))) });
+    const share = new Map();
+    const stem = (n) => n.slice(0, n.lastIndexOf("."));
+    for (const p of r.pairs) {
+      share.set(`${stem(p.a)}|${stem(p.b)}`, p.share);
+      share.set(`${stem(p.b)}|${stem(p.a)}`, p.share);
+    }
+    const table = el("table", undefined, "matrix");
+    const head = el("tr");
+    head.append(el("th", ""));
+    for (const n of names) head.append(el("th", n));
+    table.append(head);
+    for (const [i, x] of latest.entries()) {
+      const row = el("tr");
+      const th = el("th", `${names[i]}. ${x.student.name}`);
+      th.scope = "row";
+      row.append(th);
+      for (const n of names) {
+        if (n === names[i]) {
+          row.append(el("td", "", "self"));
+          continue;
+        }
+        const v = share.get(`${names[i]}|${n}`) ?? 0;
+        row.append(el("td", v >= MIN_SHOWN ? `${Math.round(v)}%` : "", v >= HIGH_SHARE ? "high" : v >= MIN_SHOWN ? "mid" : ""));
+      }
+      table.append(row);
+    }
+    const verdict = groupVerdict(r);
+    const wrap = el("div", undefined, "matrix-wrap");
+    wrap.append(table);
+    box.replaceChildren(el("p", verdict.text, verdict.high ? "err" : ""), wrap,
+      el("p", GROUP_NOTE, "muted small"),
+      button("Raportul complet", "secondary", () => showReport(`Grupa ${view.group.name}`, verdict,
+        r.html, [saveButton(`Comparare_${view.group.name}.html`, new TextEncoder().encode(r.html), "text/html", "secondary")])));
+    for (const e of r.errors) box.append(el("p", `${e.name}: ${e.error}`, "err"));
+    addHistory("group", [view.group.name], verdict.text);
+  } catch (err) {
+    box.replaceChildren(el("p", err.message, "err"));
+  }
+  endBusy();
+}
+
+async function deleteStudent(student) {
+  for (const d of await dbBy("docs", "student", student.id)) await dbDelete("docs", d.id);
+  await dbDelete("students", student.id);
+}
+
+// --- Reguli: ce marchează verificarea și expresiile proprii ---
+function renderRules() {
   const box = $("kinds");
   box.replaceChildren();
   for (const [key, label] of Object.entries(KIND_LABELS)) {
@@ -609,6 +1116,74 @@ function fillSettings() {
     });
     row.append(input, label);
     box.append(row);
+  }
+  const select = $("phrase-kind");
+  if (!select.options.length) {
+    for (const [key, label] of Object.entries(KIND_LABELS)) select.append(new Option(label, key));
+    select.value = "ai_style";
+  }
+  $("phrases").replaceChildren(...settings.phrases.map((p, i) => {
+    const li = el("li");
+    const body = el("span", undefined, "name");
+    body.append(el("span", p.text), el("span", KIND_LABELS[p.kind] || p.kind, "muted small block"));
+    const remove = button("", "icon-btn", () => {
+      settings.phrases.splice(i, 1);
+      saveSettings();
+      renderRules();
+    });
+    remove.setAttribute("aria-label", `Scoate „${p.text}”`);
+    remove.append(icon("dismiss"));
+    li.append(body, remove);
+    return li;
+  }));
+  const have = new Set(settings.phrases.map((p) => p.text.toLowerCase()));
+  const rest = SUGGESTED.filter((s) => !have.has(s));
+  $("suggested").replaceChildren(...(rest.length ? [el("span", "Sugestii:", "muted small")] : []),
+    ...rest.map((s) => button(s, "", () => addPhrase(s, "ai_style"))));
+}
+
+// la fel ca clean_phrases din docxclean/settings.py: text nevid, fără dubluri
+function addPhrase(text, kind) {
+  const clean = text.split(/\s+/).filter(Boolean).join(" ");
+  if (!clean || settings.phrases.some((p) => p.text.toLowerCase() === clean.toLowerCase())) return false;
+  settings.phrases.push({ text: clean, kind: kind in KIND_LABELS ? kind : "ai_style" });
+  saveSettings();
+  renderRules();
+  return true;
+}
+
+// --- ecranul Setări ---
+const CUSTOM_FIELDS = ["size", "line_spacing", "indent_cm", "table_size",
+  "margin_left", "margin_right", "margin_top", "margin_bottom"];
+
+async function loadProfiles() {
+  const { result } = await request("profiles");
+  profiles = result;
+  if (result.version) $("version").textContent = `DocxClean MD ${result.version}`;
+  const select = $("profile");
+  select.replaceChildren();
+  for (const p of profiles.builtin) select.append(new Option(p.label, p.id));
+  select.append(new Option("Profil propriu", CUSTOM));
+  if (settings.profile !== CUSTOM && !profiles.builtin.some((p) => p.id === settings.profile)) {
+    settings.profile = profiles.default;
+  }
+  for (const key of CUSTOM_FIELDS) {
+    const [min, max] = profiles.limits[key];
+    Object.assign($("cp-" + key), { min, max });
+  }
+  fillSettings();
+  updateSummary();
+}
+
+function fillSettings() {
+  $("style").value = settings.style;
+  $("theme").value = settings.theme;
+  $("accent").value = settings.accent;
+  for (const key of ["ai", "deep", "rm", "toc"]) $("opt-" + key).checked = settings[key];
+  $("header").value = settings.header;
+  if (profiles) {
+    $("profile").value = settings.profile;
+    showProfile();
   }
 }
 
@@ -637,9 +1212,6 @@ function readCustomProfile() {
 }
 
 // --- evenimente ---
-for (const b of document.querySelectorAll(".modes button")) {
-  b.addEventListener("click", () => setMode(b.dataset.mode));
-}
 $("file").addEventListener("change", (e) => setFiles(e.target.files));
 const drop = $("drop");
 drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
@@ -659,10 +1231,52 @@ $("title-open").addEventListener("click", () => { $("title-panel").hidden = !$("
 $("title-form").addEventListener("submit", makeTitle);
 $("group").addEventListener("click", compareGroup);
 $("versions").addEventListener("click", compareVersions);
-$("open-settings").addEventListener("click", () => openScreen("settings"));
-$("summary-link").addEventListener("click", () => openScreen("settings"));
+$("summary-link").addEventListener("click", () => go(mode === "clean" ? "settings" : "rules"));
 
-$("theme").addEventListener("change", (e) => { settings.theme = e.target.value; saveSettings(); });
+$("group-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("group-name").value.trim();
+  if (!name) return;
+  await dbPut("groups", { name, added: Date.now() });
+  $("group-name").value = "";
+  renderGroups();
+});
+$("student-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("student-name").value.trim();
+  if (!name) return;
+  await dbPut("students", { groupId: view.group.id, name, added: Date.now() });
+  $("student-name").value = "";
+  renderGroup();
+});
+$("student-file").addEventListener("change", (e) => addStudentDocs(e.target.files));
+$("student-check").addEventListener("click", checkStudent);
+$("group-compare").addEventListener("click", compareWholeGroup);
+$("student-delete").addEventListener("click", async () => {
+  if (!confirm(`Ștergi dosarul lui ${view.student.name}, cu toate lucrările din el?`)) return;
+  await deleteStudent(view.student);
+  history.back();
+});
+$("group-delete").addEventListener("click", async () => {
+  if (!confirm(`Ștergi grupa ${view.group.name}, cu toți studenții și lucrările lor?`)) return;
+  for (const s of await dbBy("students", "group", view.group.id)) await deleteStudent(s);
+  await dbDelete("groups", view.group.id);
+  history.back();
+});
+
+$("activity-clear").addEventListener("click", () => {
+  if (!confirm("Golești istoricul? Documentele nu se șterg.")) return;
+  localStorage.removeItem("docxclean-history");
+  renderActivity();
+});
+$("phrase-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (addPhrase($("phrase-text").value, $("phrase-kind").value)) $("phrase-text").value = "";
+});
+
+for (const key of ["style", "theme", "accent"]) {
+  $(key).addEventListener("change", (e) => { settings[key] = e.target.value; saveSettings(); });
+}
 for (const key of ["ai", "deep", "rm", "toc"]) {
   $("opt-" + key).addEventListener("change", (e) => { settings[key] = e.target.checked; saveSettings(); });
 }
@@ -681,9 +1295,11 @@ for (const input of document.querySelectorAll("#custom-profile input")) {
   input.addEventListener("change", () => { settings.custom = readCustomProfile(); saveSettings(); });
 }
 
+paintIcons();
 fillSettings();
 updateSummary();
 refreshButtons();
+render("home");
 
 // document primit din altă aplicație („Deschide cu” / „Trimite”), vezi
 // mobile/android/.../IncomingFilePlugin.java
@@ -697,10 +1313,11 @@ function base64ToBytes(data) {
 if (NATIVE && window.Capacitor.Plugins.IncomingFile) {
   window.Capacitor.Plugins.IncomingFile.addListener("fileOpened", (event) => {
     if (event.error) {
+      openTab("clean");
       $("result").replaceChildren(el("p", event.error, "err"));
       return;
     }
-    showScreen("home");
+    openTab(mode);
     setFiles([new File([base64ToBytes(event.data)], event.name, { type: DOCX_MIME })]);
   });
 }

@@ -92,8 +92,12 @@ npx cap open android
 Папка `web/` содержит страницу, которая запускает тот же код на Python прямо
 в браузере через [Pyodide](https://pyodide.org). Документ никуда не
 отправляется, обработка идёт на телефоне. После первого открытия страница
-работает без интернета, её можно добавить на главный экран. Есть
-Mistake-Finder и титульный лист, нет только экспорта в PDF (нужен Word).
+работает без интернета, её можно добавить на главный экран. Страницы те же,
+что на ПК, с навигацией внизу: Acasă, Curățare, Verificare, Grupe, а в «Mai
+mult» Activitate, Reguli и Setări. Стиль (Windows 11/10/7/XP), тема и акцент
+выбираются в Setări. Группы, студенты и их работы хранятся на телефоне
+(IndexedDB), у каждого студента своя папка. Нет экспорта в PDF (нужен Word)
+и чтения .pdf/.pptx.
 
 ```
 python web/build_site.py
@@ -101,7 +105,8 @@ python web/serve.py
 ```
 
 Первая команда собирает в `web/_site` страницу, Pyodide 314.0.8 и модули из
-`docxclean/` (без `gui.py` и `pdf_export.py`). Вторая открывает её на
+`docxclean/` (без `gui.py`, `pdf_export.py`, `integration.py` и
+`single_instance.py`, им нужен Windows) и иконки Fluent. Вторая открывает её на
 http://127.0.0.1:8000. Для телефона содержимое `web/_site` кладётся на любой
 статический хостинг с HTTPS (GitHub Pages, Netlify). CI собирает его при
 каждом push (артефакт `DocxCleanMD-web`).

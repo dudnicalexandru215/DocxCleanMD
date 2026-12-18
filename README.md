@@ -197,8 +197,10 @@ publicate se pun în **GitHub Releases**, nu în repo.
 `web/` rulează aceleași module în browser prin Pyodide; fișierul nu pleacă
 de pe telefon și pagina merge offline după prima deschidere.
 `python web/build_site.py` construiește `web/_site` (pentru orice hosting
-static cu HTTPS), `python web/serve.py` o deschide local. Are Mistake-Finder și
-foaia de titlu, fără export PDF. Aplicația Android (`mobile/`, Capacitor)
+static cu HTTPS), `python web/serve.py` o deschide local. Are aceleași pagini
+ca PC-ul (Acasă, Curățare, Verificare, Grupe cu dosar pe student, Activitate,
+Reguli, Setări), aceleași stiluri Windows 11/10/7/XP și „Înainte și după”,
+fără export PDF și fără .pdf/.pptx la intrare. Aplicația Android (`mobile/`, Capacitor)
 împachetează aceeași pagină; CI-ul construiește APK-ul (artefactul
 `DocxCleanMD-android`). Detalii în [docs/README.ro.md](docs/README.ro.md).
 
