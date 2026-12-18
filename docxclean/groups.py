@@ -130,9 +130,16 @@ def save_result(folder: str, path: str, report: dict):
 def result_for(folder: str, path: str):
     """Rezultatul salvat, doar dacă fișierul nu s-a schimbat de atunci."""
     item = load_results(folder).get(os.path.basename(path))
-    if item and abs(item.get("mtime", 0) - os.path.getmtime(path)) < 1:
-        return item
-    return None
+    if not item or abs(item.get("mtime", 0) - os.path.getmtime(path)) >= 1:
+        return None
+    # fișierul de rezultate stă în folderul studentului și îl poate scrie oricine:
+    # raportul se deschide doar dacă e un .html din același folder
+    report = str(item.get("html_path") or "")
+    inside = os.path.normcase(os.path.dirname(os.path.realpath(report))) == \
+        os.path.normcase(os.path.realpath(folder))
+    if not (report.lower().endswith(".html") and inside):
+        item["html_path"] = ""
+    return item
 
 
 # --- stilul scrisului ------------------------------------------------------------
