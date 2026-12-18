@@ -8,6 +8,7 @@ import customtkinter as ctk
 
 from ..config import TITLE_FIELDS, log
 from ..title_page import title_page_lines
+from . import theme
 from .theme import C, PAD, RADIUS_PANEL, button, entry, label
 
 # nivelul de risc al scanării: cod verdict -> (titlu, culoare)
@@ -37,6 +38,7 @@ def make_dialog(root, title, size, minsize):
     def _activate():
         try:
             dlg.attributes("-alpha", 1.0)
+            theme.enable_keyboard(dlg)   # conținutul e deja construit aici
             dlg.lift()
             dlg.focus_force()
             dlg.grab_set()

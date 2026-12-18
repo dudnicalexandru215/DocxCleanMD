@@ -186,3 +186,16 @@ def test_clean_batch_summary_lists_files_needing_a_manual_check(app):
     text = app._batch_clean_text(outputs, errors, "lângă originale")
     assert text == ("Salvate 3 din 4 documente, lângă originale. "
                     "2 documente au ceva de verificat manual.")
+
+
+def test_buttons_and_switches_take_keyboard_focus(app):
+    # fără asta Tab nu ajunge la butoanele customtkinter (sunt desenate pe Canvas)
+    for widget in (app.clean_btn, app.check_btn, app.group_btn, app.summary_link):
+        assert str(widget._canvas.cget("takefocus")) == "1"
+    win = app.open_settings("Curățare")
+    from docxclean.ui import theme
+    theme.enable_keyboard(win.dlg)
+    assert str(win.sw_ai._canvas.cget("takefocus")) == "1"
+    tab = win.tabs._segmented_button._buttons_dict["Aspect"]
+    assert str(tab._canvas.cget("takefocus")) == "1"
+    win.close()

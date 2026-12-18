@@ -11,6 +11,8 @@ crearea ferestrei): customtkinter copiază culorile în fiecare widget.
 import os
 import sys
 
+import tkinter
+
 import customtkinter as ctk
 
 from ..config import PROJECT_DIR, log
@@ -189,3 +191,59 @@ def label(parent, fonts, text, kind="body", **kw):
              "strong": (fonts.body_strong, C["text"])}[kind]
     return ctk.CTkLabel(parent, text=text, font=style[0], text_color=style[1],
                         anchor="w", justify="left", **kw)
+
+
+# ------------------------------------------------------------ tastatură
+# Widgeturile customtkinter sunt desenate pe un Canvas, iar Tk nu dă focus
+# unui Canvas: fără asta Tab nu ajunge la niciun buton. Canvasul primește
+# focus, chenarul de focus (highlight) e culoarea de accent, iar Space și
+# Enter fac ce face clicul.
+
+FOCUS_RING = 2
+
+
+def _activator(widget):
+    if isinstance(widget, (ctk.CTkSwitch, ctk.CTkCheckBox)):
+        return widget.toggle
+    if isinstance(widget, ctk.CTkOptionMenu):
+        return widget._open_dropdown_menu
+    if isinstance(widget, (ctk.CTkButton, ctk.CTkRadioButton)):
+        return widget.invoke
+    return None
+
+
+def _ring_background(canvas):
+    # în afara focusului chenarul are culoarea fundalului, deci nu se vede
+    try:
+        canvas.configure(highlightbackground=canvas.cget("bg"))
+    except Exception:   # widget distrus între timp
+        pass
+
+
+def enable_keyboard(container):
+    """Face focusabile toate butoanele, comutatoarele, bifele și listele din
+    container (și din copii). Se poate apela de mai multe ori: la a doua
+    trecere doar împrospătează culoarea de fundal a chenarului (după
+    schimbarea temei)."""
+    # tkinter.Misc direct: CTkTabview își ascunde bara de file din winfo_children()
+    for widget in tkinter.Misc.winfo_children(container):
+        enable_keyboard(widget)
+        activate = _activator(widget)
+        canvas = getattr(widget, "_canvas", None)
+        if activate is None or canvas is None:
+            continue
+        if not getattr(widget, "_kbd_ready", False):
+            widget._kbd_ready = True
+            canvas.configure(takefocus=1, highlightthickness=FOCUS_RING)
+
+            def on_key(_event, run=activate, w=widget):
+                if str(w.cget("state")) != "disabled":
+                    run()
+                return "break"
+
+            canvas.bind("<space>", on_key)
+            canvas.bind("<Return>", on_key)
+            canvas.bind("<FocusOut>", lambda e, c=canvas: _ring_background(c), add="+")
+        # C["accent"] are o culoare pentru tema luminoasă și una pentru cea întunecată
+        canvas.configure(highlightcolor=widget._apply_appearance_mode(C["accent"]))
+        _ring_background(canvas)

@@ -113,6 +113,7 @@ class DocxCleanApp:
         self._build_progress(main)
         self._build_result(main)
         self.set_mode(self.settings.get("mode"), save=False)
+        theme.enable_keyboard(root)
 
         root.bind("<Control-o>", lambda e: self.browse())
         root.bind("<Control-O>", lambda e: self.browse())
@@ -298,6 +299,8 @@ class DocxCleanApp:
             tab = "Verificare"
         self.summary_label.configure(text=text)
         self.summary_link.configure(command=lambda: self.open_settings(tab))
+        # după schimbarea temei fundalul se redesenează: chenarul de focus îl urmează
+        self.root.after(50, lambda: theme.enable_keyboard(self.root))
         self._refresh_buttons()
 
     def open_settings(self, tab="Aspect"):
