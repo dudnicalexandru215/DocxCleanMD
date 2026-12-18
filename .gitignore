@@ -47,3 +47,6 @@ desktop.ini
 # --- Site-ul web generat (python web/build_site.py) ---
 web/_site/
 web/.cache/
+
+# istoricul rulărilor (pagina Activitate)
+docxclean_history.json

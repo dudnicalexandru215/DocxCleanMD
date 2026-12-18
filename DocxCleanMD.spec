@@ -9,6 +9,10 @@ datas = [(ICON, ".")] if os.path.isfile(ICON) else []
 # IBM Plex Sans (licență OFL): se încarcă la pornire doar pentru program (ui/theme.py)
 FONTS = os.path.join("assets", "fonts")
 datas += [(os.path.join(FONTS, name), FONTS) for name in os.listdir(FONTS)]
+# iconițele Fluent (PNG) și licența lor; SVG-urile sursă nu intră în exe
+ICONS = os.path.join("assets", "icons")
+datas += [(os.path.join(ICONS, name), ICONS) for name in os.listdir(ICONS)
+          if name.endswith((".png", ".txt"))]
 binaries = []
 hiddenimports = []
 for package in ("customtkinter", "tkinterdnd2"):
