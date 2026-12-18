@@ -11,6 +11,7 @@ sarcinile pornite între timp așteaptă în coadă (pagina Activitate).
 import os
 import queue
 import subprocess
+import sys
 import threading
 import tkinter as tk
 import webbrowser
@@ -142,6 +143,7 @@ class DocxCleanApp:
         root.bind("<Control-o>", lambda e: self.browse())
         root.bind("<Control-O>", lambda e: self.browse())
         root.bind("<Control-comma>", lambda e: self.open_settings())
+        root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.bind("<Return>", self._on_enter)
         if not self.settings.get("setup_done"):
             self.show_page("wizard")
@@ -218,6 +220,9 @@ class DocxCleanApp:
         self.count_label = label(bar, self.fonts, "", kind="small")
         self.count_label.pack(side="right", padx=12)
         self.update_btn = theme.button(bar, self.fonts, "", lambda: None, kind="link", height=24)
+        if sys.platform == "win32":
+            theme.button(bar, self.fonts, "Ascunde lângă ceas", self.hide_to_tray, kind="link",
+                         height=24, font=self.fonts.small).pack(side="right", padx=(0, 8))
         self.status_bar = bar
 
     def _register_drop(self, widget):
@@ -586,7 +591,27 @@ class DocxCleanApp:
         self.root.lift()
         self.root.focus_force()
 
+    def on_close(self):
+        """Crucea ferestrei: dacă programul pornește cu Windows sau stă deja în tavă,
+        fereastra doar se ascunde (folderul urmărit și coada merg mai departe);
+        altfel programul se închide. Ieșirea de tot e din meniul iconiței."""
+        from .. import integration
+        try:
+            keep = self.tray is not None or integration.autostart_enabled()
+        except OSError:
+            keep = False
+        if keep and sys.platform == "win32":
+            self.hide_to_tray()
+            if self.settings.get("notify") and not getattr(self, "_told_tray", False):
+                self._told_tray = True
+                Toast(self.root, self.fonts, "DocxClean MD rulează lângă ceas",
+                      "Clic pe iconiță deschide fereastra. Ieșirea e din meniul ei.")
+        else:
+            self.quit()
+
     def quit(self):
+        if self.watch is not None:
+            self.watch.stop()
         if self.tray is not None:
             self.tray.remove()
         self.root.destroy()

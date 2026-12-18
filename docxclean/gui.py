@@ -13,6 +13,7 @@ import tkinter as tk
 from .batch import friendly_error
 from .config import PROJECT_DIR, __version__, log, setup_logging
 from .pipeline import expand_input_paths
+from .single_instance import InstanceServer, send_to_running
 from .summary import summarize_changes
 from .ui.main_window import DndCTk, DocxCleanApp
 
@@ -54,12 +55,48 @@ def parse_args(argv):
     return action, "--tray" in flags, "--mini" in flags, paths
 
 
+def apply_args(app, argv):
+    """Fișierele și acțiunea primite la pornire sau de la a doua pornire."""
+    action, _tray, _mini, raw_paths = parse_args(argv)
+    paths, _skipped = expand_input_paths(raw_paths)
+    if not paths:
+        return
+    app.add_paths(paths)
+    if action in ("clean", "check"):
+        app.show_page(action)
+        (app.start_clean if action == "clean" else app.start_check)(paths)
+    elif action == "title":
+        app.current = paths[0]
+        app.show_page("title")
+    else:
+        app.show_page("check" if app.settings.get("page") == "check" else "clean")
+
+
+POLL_INSTANCE_MS = 300
+
+
+def _poll_instance(app, server):
+    for argv in server.poll():
+        _action, tray, mini, _paths = parse_args(argv)
+        if mini:
+            app.open_mini()
+        elif not tray:
+            app.restore()
+        apply_args(app, argv)
+    app.root.after(POLL_INSTANCE_MS, lambda: _poll_instance(app, server))
+
+
 def main(argv=None):
     """argv: căile și opțiunile primite din linia de comandă, din meniul
     Explorer sau din pornirea cu Windows."""
     setup_logging()
+    argv = sys.argv[1:] if argv is None else list(argv)
+    # programul e deja deschis (de exemplu lângă ceas): primește el fișierele
+    if send_to_running(argv):
+        log.info("Argumentele au fost trimise programului deschis")
+        return
     log.info("Pornire DocxClean MD %s", __version__)
-    action, tray, mini, raw_paths = parse_args(sys.argv[1:] if argv is None else argv)
+    _action, tray, mini, _paths = parse_args(argv)
     root = DndCTk()
     icon = _resource_path("icon.ico")
     if icon:
@@ -71,16 +108,8 @@ def main(argv=None):
     app.start_update_check()
     from .ui.mini import FolderWatch
     FolderWatch.apply(app)
-    paths, _skipped = expand_input_paths(raw_paths)
-    if paths:
-        app._set_files(paths)
-        if action in ("clean", "check"):
-            app.show_page(action)
-            (app.start_clean if action == "clean" else app.start_check)(paths)
-        elif action == "title":
-            app.show_page("title")
-        else:
-            app.show_page("check" if app.settings.get("page") == "check" else "clean")
+    apply_args(app, argv)
+    _poll_instance(app, InstanceServer())
     if tray:
         root.after(50, app.hide_to_tray)
     elif mini:
