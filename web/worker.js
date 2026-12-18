@@ -24,8 +24,16 @@ async function init() {
   const site = await (await fetch("py/files.json")).json();
   send("status", { text: "Se încarcă python-docx" });
   const micropip = pyodide.pyimport("micropip");
-  await micropip.install(new URL(`py/${site.wheel}`, self.location.href).href, { deps: false });
+  for (const wheel of site.wheels) {
+    await micropip.install(new URL(`py/${wheel}`, self.location.href).href, { deps: false });
+  }
   micropip.destroy();
+  // dicționarul românesc (docxclean/spelling.py îl caută în <proiect>/assets/dict)
+  pyodide.FS.mkdirTree("/app/assets/dict");
+  for (const name of site.dict) {
+    const bytes = new Uint8Array(await (await fetch(`py/dict/${name}`)).arrayBuffer());
+    pyodide.FS.writeFile(`/app/assets/dict/${name}`, bytes);
+  }
 
   // codul aplicației: aceleași module ca în versiunea de PC
   send("status", { text: "Se încarcă DocxClean MD" });

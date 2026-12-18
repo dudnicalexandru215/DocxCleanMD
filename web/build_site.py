@@ -18,6 +18,8 @@ WEB = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(WEB)
 SITE = os.path.join(WEB, "_site")
 PYTHON_DOCX = "python-docx==1.2.0"
+SPYLLS = "spylls==0.1.7"          # ortografia; aceeași versiune ca în requirements.txt
+DICT_FILES = ["ro_RO.dic", "ro_RO.aff", "README_EN.txt", "COPYING.MPL"]
 # Pyodide se găzduiește lângă pagină, nu de pe CDN: merge offline, de pe o
 # singură origine, și versiunea nu se schimbă sub picioarele aplicației.
 # La actualizare: schimbă versiunea aici și în worker.js / app.js.
@@ -96,11 +98,16 @@ def main():
         shutil.copy(os.path.join(ROOT, "docxclean", name), os.path.join(SITE, "py", "docxclean"))
 
     subprocess.run([sys.executable, "-m", "pip", "download", "--no-deps", "--only-binary=:all:",
-                    "-q", "-d", os.path.join(SITE, "py"), PYTHON_DOCX], check=True)
-    wheel = next(n for n in os.listdir(os.path.join(SITE, "py")) if n.endswith(".whl"))
+                    "-q", "-d", os.path.join(SITE, "py"), PYTHON_DOCX, SPYLLS], check=True)
+    wheels = sorted(n for n in os.listdir(os.path.join(SITE, "py")) if n.endswith(".whl"))
+
+    # dicționarul pentru ortografie; worker.js îl pune în /app/assets/dict
+    os.makedirs(os.path.join(SITE, "py", "dict"))
+    for name in DICT_FILES:
+        shutil.copy(os.path.join(ROOT, "assets", "dict", name), os.path.join(SITE, "py", "dict"))
 
     with open(os.path.join(SITE, "py", "files.json"), "w", encoding="utf-8") as f:
-        json.dump({"modules": modules, "wheel": wheel}, f)
+        json.dump({"modules": modules, "wheels": wheels, "dict": DICT_FILES[:2]}, f)
     # sw.js la urmă: are nevoie de lista completă a fișierelor; cache nou la
     # fiecare build, ca telefonul să ia versiunea nouă
     files = ["./"] + sorted(
@@ -111,7 +118,7 @@ def main():
         sw = f.read().replace("__BUILD__", build_id).replace("__FILES__", json.dumps(files))
     with open(os.path.join(SITE, "sw.js"), "w", encoding="utf-8", newline="\n") as f:
         f.write(sw)
-    print(f"site: {SITE} ({len(modules)} module, {wheel}, cache {build_id})")
+    print(f"site: {SITE} ({len(modules)} module, {', '.join(wheels)}, cache {build_id})")
 
 
 if __name__ == "__main__":

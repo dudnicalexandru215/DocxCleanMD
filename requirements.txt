@@ -8,3 +8,5 @@ lxml>=4.9
 # doar textul din .pdf și .pptx, pentru Verificare și Comparare
 pypdf>=6,<8
 python-pptx>=1.0,<2
+# ortografia română: Hunspell scris în Python (merge și în Pyodide, pe telefon)
+spylls==0.1.7

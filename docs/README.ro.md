@@ -147,6 +147,10 @@ la Verificare și la Comparare.
    (fără celelalte ale aceluiași student) și cu folderul
    `Documente\DocxClean MD\Arhiva`, unde se pun lucrările din anii trecuți.
    Nu caută pe internet.
+   **Ortografia:** „Greșeală de scriere” marchează și cuvintele care nu sunt în
+   dicționarul românesc Rospell (cel din LibreOffice), cu o sugestie. Numele
+   proprii, abrevierile și adresele web se sar; termenii de specialitate pot
+   apărea ca necunoscuți.
 5. **Foaia de titlu**: formularul și pagina A4 alături, cu șabloane.
 6. **Reguli**: ce marchează verificarea și lista ta de expresii.
 7. **Activitate**: coada de lucru (pauză, anulare) și istoricul.

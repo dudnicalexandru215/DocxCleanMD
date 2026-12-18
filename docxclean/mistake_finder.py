@@ -32,6 +32,7 @@ from .ai_traces import (
 from .compliance import check_compliance
 from .config import CAPTION_FIG_RE, CAPTION_TAB_RE, __version__
 from .rm_standard import _para_is_code, heading_level
+from .spelling import Checker
 from .text_clean import _AI_TOKENS_RE, AI_CITATION_RES, RE_MD_HASHES
 
 # tip -> (denumire, culoarea în HTML, culoarea de evidențiere în Word)
@@ -182,6 +183,12 @@ def _quote_marks(text: str) -> list:
     return marks
 
 
+def _without_overlap(new: list, marks: list) -> list:
+    """Ortografia nu marchează a doua oară un cuvânt deja marcat („fara” fără diacritice)."""
+    return [n for n in new if not any(m["start"] < n["end"] and n["start"] < m["end"]
+                                      for m in marks)]
+
+
 def _phrase_marks(text: str, phrases) -> list:
     """Expresiile din lista proprie (pagina „Reguli”), fără să conteze literele mari."""
     marks = []
@@ -322,6 +329,7 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None) -> dict:
                            "level": heading_level(para) if text.strip() else 0,
                            "table": in_table, "code": _para_is_code(para)})
     copies = _copy_marks(paragraphs)
+    speller = Checker() if "typo" in wanted else None
 
     number = 0
     counts = Counter()
@@ -333,6 +341,8 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None) -> dict:
             marks += _phrase_marks(item["text"], phrases)
             if not item["level"]:
                 marks += _quote_marks(item["text"])
+            if speller is not None:
+                marks += _without_overlap(speller.marks(item["text"]), marks)
         marks = _merge([m for m in marks if m["kind"] in wanted])
         for m in marks:
             number += 1

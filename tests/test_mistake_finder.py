@@ -97,3 +97,25 @@ def test_update_check_is_quiet_without_internet_or_with_odd_answer():
     assert newer_release("1.0.0", fetch=offline) is None
     fake = {"tag_name": "v9.0.0", "html_url": "https://example.com/download.exe"}
     assert newer_release("1.0.0", fetch=lambda url: fake) is None
+
+
+def test_spelling_marks_unknown_words_but_not_names_or_acronyms():
+    from docxclean.spelling import Checker
+    marks = Checker().marks("Ion Popescu a scris un exmplu în Python, cu SQL și www.site.md. "
+                            "Studentul s-a dus într-un oraș. Greseală la început.")
+    words = [m["message"] for m in marks]
+    assert len(words) == 2
+    assert "„exmplu”; poate „exemplu”" in words[0]
+    assert "„Greseală”" in words[1]
+
+
+def test_spelling_does_not_mark_a_word_twice():
+    from docx import Document
+
+    from docxclean.mistake_finder import find_mistakes
+    doc = Document()
+    doc.add_paragraph("Lucrarea a fost scrisa fara diacritice.")
+    marks = find_mistakes(doc, kinds=["typo"], fingerprint=False)["paragraphs"][0]["marks"]
+    spans = [(m["start"], m["end"]) for m in marks]
+    assert len(spans) == len(set(spans))
+    assert any("fără diacritice" in m["message"] for m in marks)

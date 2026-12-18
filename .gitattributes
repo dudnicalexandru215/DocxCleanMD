@@ -16,3 +16,7 @@
 *.jpg binary
 *.docx binary
 *.exe binary
+# dicționarul Hunspell: octeții rămân exact ca la Rospell
+*.dic -text
+*.aff -text
+assets/dict/* -text
