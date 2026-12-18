@@ -136,3 +136,37 @@ def test_compare_group_and_versions_from_phone(tmp_path):
     versions = json.loads(compare_versions(json.dumps([old, str(new)])))
     assert versions["inserted"] > 0
     assert os.path.isfile(versions["out_path"])
+
+
+def test_phone_review_lists_changes_and_puts_rejected_ones_back(tmp_path):
+    from docx import Document
+
+    from docxclean.web_api import review, review_apply
+    original = _copy(tmp_path)
+    cleaned = json.loads(clean(original, "{}"))["out_path"]
+    changes = json.loads(review(json.dumps([original, cleaned])))["changes"]
+    assert changes
+    changed = next(c for c in changes if c["kind"] == "changed")
+    result = json.loads(review_apply(json.dumps([original, cleaned]),
+                                     json.dumps({"rejected": [changed["id"]]})))
+    assert result["undone"] == 1
+    texts = [" ".join(p.text.split()) for p in Document(result["out_path"]).paragraphs]
+    assert changed["old"] in texts
+
+
+def test_phone_check_uses_own_phrases_and_returns_style(tmp_path):
+    from docxclean.web_api import check
+    path = _copy(tmp_path)
+    plain = json.loads(check(path, json.dumps({"kinds": ["typo", "ai_style"]})))
+    own = json.loads(check(path, json.dumps({"kinds": ["typo", "ai_style"], "phrases": [
+        {"text": "umbrire și bordură", "kind": "ai_style"}, {"text": "", "kind": "ai"}]})))
+    assert own["total"] == plain["total"] + 1
+    assert set(own["style"]) in (set(), {"sentence", "word", "variety"})
+
+
+def test_phone_style_check_flags_the_odd_work():
+    from docxclean.web_api import style_check
+    usual = {"sentence": 14.0, "word": 5.0, "variety": 0.5}
+    metrics = {"a.docx": usual, "b.docx": usual, "c.docx": usual,
+               "d.docx": {"sentence": 30.0, "word": 7.5, "variety": 0.5}, "e.docx": {}}
+    assert json.loads(style_check(json.dumps({"metrics": metrics})))["outliers"] == ["d.docx"]

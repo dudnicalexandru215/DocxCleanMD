@@ -12,12 +12,15 @@ from .ai_traces import format_ai_scan_report, scan_ai_traces
 from .compare import compare_versions as _compare_versions
 from .compare import render_group_html
 from .compare import compare_group as _compare_group
-from .config import TITLE_FIELDS, log
+from .config import TITLE_FIELDS, __version__, log
+from .groups import style_metrics, style_outliers
 from .mistake_finder import KINDS, annotate_docx, find_mistakes, render_html, verdict_line
 from .pipeline import PROGRESS_STEPS, process_document_with_stats
 from .profiles import BUILTIN_PROFILES, DEFAULT_PROFILE_ID, LIMITS, builtin_profile, \
     profile_from_dict
 from .readers import open_document
+from .review import apply_review, diff_documents
+from .settings import clean_phrases
 from .summary import summarize_changes
 from .title_page import apply_title_page
 
@@ -54,7 +57,8 @@ def _profile(opts: dict):
 def profiles() -> str:
     """Profilurile incluse și limitele câmpurilor, pentru ecranul Setări."""
     return json.dumps({"builtin": [p.to_dict() | {"label": p.label()} for p in BUILTIN_PROFILES],
-                       "limits": LIMITS, "default": DEFAULT_PROFILE_ID}, ensure_ascii=False)
+                       "limits": LIMITS, "default": DEFAULT_PROFILE_ID, "version": __version__},
+                      ensure_ascii=False)
 
 
 def clean(path: str, options_json: str, progress=None) -> str:
@@ -102,10 +106,12 @@ def check(path: str, options_json: str = "{}") -> str:
     """Mistake-Finder: raportul HTML (îl arată pagina) și copia .docx cu comentarii."""
     opts = json.loads(options_json or "{}")
     kinds = [k for k in opts.get("kinds") or KINDS if k in KINDS]
+    phrases = clean_phrases(opts.get("phrases") or [])
     try:
         doc = open_document(path, text_only=True)
         is_docx = os.path.splitext(path)[1].lower() == ".docx"
-        report = find_mistakes(doc, kinds, fingerprint=is_docx)
+        report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases)
+        text = "\n".join(p.text for p in doc.paragraphs)
         page = render_html(report, os.path.basename(path))
         annotate_docx(doc, report)
         out = os.path.splitext(path)[0] + "_Verificare.docx"
@@ -120,6 +126,7 @@ def check(path: str, options_json: str = "{}") -> str:
         "counts": report["counts"],
         "verdict_code": report["verdict_code"],
         "verdict": verdict_line(report),
+        "style": style_metrics(text),
     }, ensure_ascii=False)
 
 
@@ -169,3 +176,35 @@ def title(path: str, fields_json: str) -> str:
         return _error(exc, path)
     return json.dumps({"out_path": out, "out_name": os.path.basename(out),
                        "replaced": action == "replaced"}, ensure_ascii=False)
+
+
+def review(paths_json: str) -> str:
+    """[originalul, documentul curățat] -> schimbările, pentru „Înainte și după”."""
+    original, cleaned = json.loads(paths_json)
+    try:
+        changes = diff_documents(original, cleaned)
+    except Exception as exc:
+        return _error(exc, cleaned)
+    return json.dumps({"changes": changes}, ensure_ascii=False)
+
+
+def review_apply(paths_json: str, options_json: str) -> str:
+    """Pune la loc schimbările respinse ({"rejected": [id, ...]}) și întoarce documentul.
+    Schimbările se calculează din nou: același original și același rezultat dau
+    aceleași id-uri, iar pagina nu trebuie să trimită textele înapoi."""
+    original, cleaned = json.loads(paths_json)
+    rejected = [int(i) for i in json.loads(options_json or "{}").get("rejected") or []]
+    try:
+        undone = apply_review(cleaned, diff_documents(original, cleaned), rejected)
+    except Exception as exc:
+        return _error(exc, cleaned)
+    return json.dumps({"out_path": cleaned, "out_name": os.path.basename(cleaned),
+                       "undone": undone}, ensure_ascii=False)
+
+
+def style_check(options_json: str) -> str:
+    """{"metrics": {nume: măsuri}} -> numele lucrărilor scrise altfel decât restul
+    lucrărilor aceluiași student. Măsurile vin de la check(), ținute pe telefon."""
+    metrics = json.loads(options_json or "{}").get("metrics") or {}
+    usable = {str(k): v for k, v in metrics.items() if isinstance(v, dict)}
+    return json.dumps({"outliers": sorted(style_outliers(usable))}, ensure_ascii=False)
