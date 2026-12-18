@@ -119,22 +119,52 @@ construiește la fiecare push (artefactul `DocxCleanMD-web`).
 
 ## Utilizare
 
-1. Alegeți modul: „Curățare” (documentul se curăță și se formatează) sau
-   „Verificare” (Mistake-Finder marchează greșelile, documentul rămâne neschimbat).
-2. Trageți în fereastră fișiere sau un folder, apăsați „Alege fișiere” /
-   „Alege un folder” sau Ctrl+O. Se acceptă .docx, .doc, .odt, .rtf, .txt și
-   .md; .doc, .odt și .rtf se deschid prin Word sau LibreOffice.
-   Deasupra butonului principal se vede ce se va face (profilul, tipurile
-   marcate); „Schimbă” deschide fila potrivită din „Setări”.
-3. Pentru verificare fără modificări apăsați „Scanează urme AI”. Fereastra
-   raportului arată nivelul de risc (scăzut, mediu, ridicat), iar raportul
-   complet se deschide la cerere și se poate copia sau salva ca .txt.
-4. Apăsați „Curăță documentele” sau Enter. În timpul procesării se vede pasul
-   curent, iar „Anulează” oprește procesarea după pasul în curs.
-   **Fișierul original nu se modifică**: lângă el se creează `<nume>_Curat.docx`.
-5. După curățare apare lista „ce s-a schimbat” (caractere invizibile
-   eliminate, titluri numerotate, cuprins inserat etc.) și linkurile
-   „Deschide documentul” și „Arată în folder”. Esc închide orice dialog.
+Fereastra are navigarea în stânga, ca aplicațiile Windows. Documentele
+adăugate sunt aceleași pe toate paginile: ce ai tras la Curățare se vede și
+la Verificare și la Comparare.
+
+1. **Acasă**: cele patru acțiuni, documentele recente și ce rulează acum.
+2. **Curățare** și **Verificare**: tabelul documentelor (ca în Explorer, cu
+   bife și sortare după risc) și panoul cu detaliile documentului ales.
+   Butoanele lucrează pe documentele bifate sau, dacă nu e bifat niciunul,
+   pe toate. Se acceptă .docx, .doc, .odt, .rtf, .txt și .md (la Verificare
+   și .pdf, .pptx). **Originalul nu se modifică**: lângă el apare
+   `<nume>_Curat.docx`. Din panoul de detalii: „Înainte și după” (fiecare
+   schimbare se poate respinge), „Anulează curățarea”, vizualizatorul
+   verificării (locurile marcate, „ignoră” pe fals pozitive, observațiile
+   profesorului, export PDF).
+3. **Comparare**: matricea textului comun dintre lucrări și două versiuni
+   ale aceleiași lucrări (revizii Word).
+4. **Grupe**: grupe și studenți. Fiecare student are folderul lui
+   (`Documente\DocxClean MD\Grupe\<grupă>\<student>`) cu toate lucrările;
+   verificarea se ține minte, iar lucrarea scrisă în alt stil decât celelalte
+   ale aceluiași student e semnalată (de la trei lucrări verificate).
+5. **Foaia de titlu**: formularul și pagina A4 alături, cu șabloane.
+6. **Reguli**: ce marchează verificarea și lista ta de expresii.
+7. **Activitate**: coada de lucru (pauză, anulare) și istoricul.
+
+Sarcinile rulează pe rând, în coadă; fereastra nu se blochează. Esc închide
+orice dialog, Enter pornește butonul principal al paginii.
+
+## Integrare cu Windows
+
+Toate se aleg în instalator (pasul „Aspect” și opțiunile de integrare) și
+se schimbă din Setări › Integrare cu Windows, fără drepturi de administrator:
+
+- submeniul **DocxClean MD** la clic dreapta pe .docx, .doc și .odt:
+  Curăță, Verifică greșelile, Adaugă foaia de titlu, Deschide;
+- programul apare în **„Deschide cu”** (Word rămâne programul implicit);
+- **pornirea cu Windows** lângă ceas: clic pe iconiță deschide fereastra,
+  meniul ei are fereastra mini și ieșirea. Cât timp pornirea cu Windows e
+  activă, crucea ferestrei doar o ascunde lângă ceas;
+- **fereastra mini**: o zonă mică deasupra altor programe, documentul tras
+  în stânga se curăță, cel din dreapta se verifică;
+- **folderul urmărit**: documentele noi puse în el se curăță singure;
+- **notificări** în colțul ecranului când lucrul se termină și fereastra
+  nu e în față.
+
+Programul rulează o singură dată: comenzile din Explorer pornite cât e deja
+deschis îi trimit lui fișierele.
 
 ## Ce aveți voie să modificați / Ce nu trebuie atins
 
@@ -263,12 +293,12 @@ se vede previzualizarea paginii înainte de inserare.
 
 ## Setări
 
-Butonul „Setări” (sau Ctrl+,) deschide fereastra cu file: Aspect (tema,
-culoarea de accent, mărimea 100/125/150%), Curățare (ce face butonul
-principal, textul din antet), Formatare (profilul), Fișiere (folderul și
-sufixul rezultatului), Verificare (ce marchează Mistake-Finder), Foaia de
-titlu (valorile implicite) și General (actualizări, export/import,
-resetare). Schimbările se salvează imediat.
+Pagina „Setări” (sau Ctrl+,) are categorii în stânga și căutare: Aspect
+(stilul Windows 11/10/7/XP, tema, accentul, mărimea 100/125/150%), Curățare,
+Formatare (profilul), Fișiere, Verificare, Foaia de titlu, Integrare cu
+Windows și General (actualizări, export/import, resetare). Schimbările se
+salvează imediat. La prima pornire trei pași scurți aleg stilul, pentru cine
+e programul (student sau profesor) și integrarea cu Windows.
 
 Fișier: `docxclean_settings.json`, lângă exe/script, altfel în
 `%APPDATA%\DocxCleanMD\`. Are câmpul `version`; setările vechi (1.2.0 și
@@ -289,11 +319,23 @@ docxclean\ai_clean.py           pasul 1: curățare AI slop și XML
 docxclean\rm_standard.py        pasul 2: standardul academic RM
 docxclean\title_page.py         generatorul foii de titlu
 docxclean\pipeline.py           procesarea unui fișier, salvarea *_Curat.docx
-docxclean\gui.py                punctul de intrare al interfeței (main)
-docxclean\ui\theme.py           culori, fonturi, scara textului, butoane
-docxclean\ui\main_window.py     fereastra principală (Curățare / Verificare)
-docxclean\ui\settings_window.py fereastra „Setări” (7 file)
-docxclean\ui\dialogs.py         raportul AI și formularul foii de titlu
+docxclean\gui.py                punctul de intrare: argumente (--clean, --check, --title, --tray, --mini)
+docxclean\ui\theme.py           stilurile Windows 11/10/7/XP, culori, fonturi, butoane
+docxclean\ui\icons.py           iconițele Fluent (assets\icons, licență MIT)
+docxclean\ui\widgets.py         piesele comune ale paginilor, notificarea din colț
+docxclean\ui\main_window.py     fereastra: navigarea, coada de lucru, bara de stare
+docxclean\ui\pages\             paginile (Acasă, Curățare, Verificare, Comparare, Grupe,
+                                Foaia de titlu, Reguli, Activitate, Setări, vizualizator,
+                                Înainte și după, prima pornire)
+docxclean\ui\settings_window.py formularele din Setări (curățare, formatare, fișiere...)
+docxclean\ui\dialogs.py         raportul scanării AI
+docxclean\ui\mini.py            fereastra mini și folderul urmărit
+docxclean\ui\tray.py            iconița de lângă ceas (Shell_NotifyIcon, fără pachete)
+docxclean\single_instance.py    a doua pornire trimite fișierele programului deschis
+docxclean\integration.py        meniul din Explorer, „Deschide cu”, pornirea cu Windows
+docxclean\history.py            istoricul rulărilor (pagina Activitate)
+docxclean\review.py             „Înainte și după”: schimbările curățării, respinse la cerere
+docxclean\groups.py             grupe și studenți: un folder pentru fiecare student
 docxclean\settings.py           settings.json cu versiune și migrarea setărilor vechi
 docxclean\profiles.py           profilurile de formatare (font, mărimi, margini)
 docxclean\readers.py            citirea .txt/.md/.pdf/.pptx și conversia .doc/.odt/.rtf

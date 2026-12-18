@@ -155,12 +155,12 @@ arată previzualizarea paginii înainte de inserare.
 
 ## Setări
 
-Butonul „Setări” (sau Ctrl+,) deschide fereastra cu file: Aspect (tema,
-culoarea de accent, mărimea 100/125/150%), Curățare (ce face butonul
-principal, textul din antet), Formatare (profilul), Fișiere (folderul și
-sufixul rezultatului), Verificare (ce marchează Mistake-Finder), Foaia de
-titlu (valorile implicite) și General (actualizări, export/import,
-resetare). Schimbările se salvează imediat.
+Pagina „Setări” (sau Ctrl+,) are categorii în stânga și căutare: Aspect
+(stilul Windows 11/10/7/XP, tema, accentul, mărimea 100/125/150%), Curățare,
+Formatare (profilul), Fișiere, Verificare, Foaia de titlu, Integrare cu
+Windows și General (actualizări, export/import, resetare). Schimbările se
+salvează imediat. La prima pornire trei pași scurți aleg stilul, pentru cine
+e programul (student sau profesor) și integrarea cu Windows.
 
 Fișier: `docxclean_settings.json`, lângă exe/script, altfel în
 `%APPDATA%\DocxCleanMD\`. Are câmpul `version`; setările vechi (1.2.0 și
@@ -214,11 +214,23 @@ docxclean\ai_clean.py           pasul 1: curățare AI slop și XML
 docxclean\rm_standard.py        pasul 2: standardul academic RM
 docxclean\title_page.py         generatorul foii de titlu
 docxclean\pipeline.py           procesarea unui fișier, salvarea *_Curat.docx
-docxclean\gui.py                punctul de intrare al interfeței (main)
-docxclean\ui\theme.py           culori, fonturi, scara textului, butoane
-docxclean\ui\main_window.py     fereastra principală (Curățare / Verificare)
-docxclean\ui\settings_window.py fereastra „Setări” (7 file)
-docxclean\ui\dialogs.py         raportul AI și formularul foii de titlu
+docxclean\gui.py                punctul de intrare: argumente (--clean, --check, --title, --tray, --mini)
+docxclean\ui\theme.py           stilurile Windows 11/10/7/XP, culori, fonturi, butoane
+docxclean\ui\icons.py           iconițele Fluent (assets\icons, licență MIT)
+docxclean\ui\widgets.py         piesele comune ale paginilor, notificarea din colț
+docxclean\ui\main_window.py     fereastra: navigarea, coada de lucru, bara de stare
+docxclean\ui\pages\             paginile (Acasă, Curățare, Verificare, Comparare, Grupe,
+                                Foaia de titlu, Reguli, Activitate, Setări, vizualizator,
+                                Înainte și după, prima pornire)
+docxclean\ui\settings_window.py formularele din Setări (curățare, formatare, fișiere...)
+docxclean\ui\dialogs.py         raportul scanării AI
+docxclean\ui\mini.py            fereastra mini și folderul urmărit
+docxclean\ui\tray.py            iconița de lângă ceas (Shell_NotifyIcon, fără pachete)
+docxclean\single_instance.py    a doua pornire trimite fișierele programului deschis
+docxclean\integration.py        meniul din Explorer, „Deschide cu”, pornirea cu Windows
+docxclean\history.py            istoricul rulărilor (pagina Activitate)
+docxclean\review.py             „Înainte și după”: schimbările curățării, respinse la cerere
+docxclean\groups.py             grupe și studenți: un folder pentru fiecare student
 docxclean\settings.py           settings.json cu versiune și migrarea setărilor vechi
 docxclean\profiles.py           profilurile de formatare (font, mărimi, margini)
 docxclean\readers.py            citirea .txt/.md/.pdf/.pptx și conversia .doc/.odt/.rtf
