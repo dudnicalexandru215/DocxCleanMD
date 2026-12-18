@@ -1,8 +1,9 @@
-"""Fereastra „Setări”: tot ce se alege rar, pe file.
+"""Formularele din „Setări”: curățare, formatare, fișiere, verificare, foaia de
+titlu, general. Pagina pages/settings.py le pune în categoriile ei.
 
-Fiecare schimbare se salvează imediat (Settings.set), fără buton „Aplică”:
-fereastra se poate închide oricând. Fereastra principală primește
-on_change() și își actualizează rezumatul (profilul, tipurile verificate).
+Fiecare schimbare se salvează imediat (Settings.set), fără buton „Aplică”;
+fereastra principală primește on_settings_changed() și își actualizează
+rezumatul (profilul, tipurile verificate).
 """
 
 import os
@@ -15,10 +16,7 @@ from ..config import TITLE_FIELDS, log, log_file_path
 from ..mistake_finder import KINDS
 from ..pdf_export import word_available
 from ..profiles import LIMITS
-from .dialogs import make_dialog
 from .theme import (
-    ACCENT_LABELS,
-    PAD,
     C,
     apply_scale,
     button,
@@ -28,7 +26,6 @@ from .theme import (
     switch,
 )
 
-TABS = ("Aspect", "Curățare", "Formatare", "Fișiere", "Verificare", "Foaia de titlu", "General")
 APPEARANCE_LABELS = {"light": "Luminoasă", "dark": "Întunecată", "system": "Ca sistemul"}
 SCALE_LABELS = {1.0: "100%", 1.25: "125%", 1.5: "150%"}
 FONT_CHOICES = ("Times New Roman", "Arial", "Calibri", "Cambria", "Georgia",
@@ -47,36 +44,10 @@ def _key_for(mapping, text):
     return next(k for k, v in mapping.items() if v == text)
 
 
-class SettingsWindow:
-    def __init__(self, app, tab="Aspect"):
-        self.app = app
-        self.settings = app.settings
-        self.fonts = app.fonts
-        self.dlg, self.close = make_dialog(app.root, "Setări", "640x600", (560, 520))
-        self.tabs = ctk.CTkTabview(
-            self.dlg, fg_color=C["bg"], segmented_button_fg_color=C["surface_alt"],
-            segmented_button_selected_color=C["surface"],
-            segmented_button_selected_hover_color=C["surface"],
-            segmented_button_unselected_color=C["surface_alt"],
-            segmented_button_unselected_hover_color=C["border"],
-            text_color=C["text"], anchor="w")
-        self.tabs.pack(fill="both", expand=True, padx=PAD - 4, pady=(4, 0))
-        self.tabs._segmented_button.configure(font=self.fonts.small)
-        builders = {"Aspect": self._aspect, "Curățare": self._clean,
-                    "Formatare": self._format, "Fișiere": self._files,
-                    "Verificare": self._finder, "Foaia de titlu": self._title,
-                    "General": self._general}
-        for name in TABS:
-            page = ctk.CTkScrollableFrame(self.tabs.add(name), fg_color="transparent")
-            page.pack(fill="both", expand=True)
-            builders[name](page)
-        self.tabs.set(tab)
-        footer = ctk.CTkFrame(self.dlg, fg_color="transparent")
-        footer.pack(fill="x", padx=PAD, pady=(8, PAD))
-        label(footer, self.fonts, "Schimbările se salvează imediat.", kind="small").pack(
-            side="left")
-        button(footer, self.fonts, "Gata", self.close, kind="primary", height=36,
-               width=110).pack(side="right")
+class SettingsForms:
+    """Formularele categoriilor din pagina „Setări” (pages/settings.py).
+    Clasa care le folosește dă self.app, self.settings, self.fonts și self.dlg
+    (părintele mesajelor) și își face singură _reopen()."""
 
     # --------------------------------------------------------------- ajutătoare
     def _section(self, page, title, note=None):
@@ -109,33 +80,11 @@ class SettingsWindow:
         return sw
 
     # --------------------------------------------------------------- Aspect
-    def _aspect(self, page):
-        self._section(page, "Tema")
-        theme = option_menu(self._row(page, "Culori"), self.fonts,
-                            list(APPEARANCE_LABELS.values()), self._on_theme, width=180)
-        theme.set(APPEARANCE_LABELS[self.settings.get("appearance")])
-        theme.pack(side="right")
-
-        accent = option_menu(self._row(page, "Culoarea de accent"), self.fonts,
-                             list(ACCENT_LABELS.values()), self._on_accent, width=180)
-        accent.set(ACCENT_LABELS[self.settings.get("accent")])
-        accent.pack(side="right")
-        label(page, self.fonts, "Accentul se aplică la următoarea pornire a programului.",
-              kind="small").pack(fill="x", pady=(4, 0))
-
-        self._section(page, "Mărime")
-        scale = option_menu(self._row(page, "Mărimea textului și a butoanelor"), self.fonts,
-                            list(SCALE_LABELS.values()), self._on_scale, width=120)
-        scale.set(SCALE_LABELS[self.settings.get("ui_scale")])
-        scale.pack(side="right")
-
+    # stilurile și accentul sunt în pagina Setări; aici rămân tema și mărimea
     def _on_theme(self, text):
         mode = _key_for(APPEARANCE_LABELS, text)
         ctk.set_appearance_mode(mode)
         self.settings.set("appearance", mode)
-
-    def _on_accent(self, text):
-        self.settings.set("accent", _key_for(ACCENT_LABELS, text))
 
     def _on_scale(self, text):
         value = _key_for(SCALE_LABELS, text)
@@ -448,15 +397,6 @@ class SettingsWindow:
                                "tale de formatare se șterg.", parent=self.dlg):
             self.settings.reset()
             self._reopen()
-
-    def _reopen(self):
-        """După import sau resetare, fereastra se construiește din nou cu noile valori."""
-        ctk.set_appearance_mode(self.settings.get("appearance"))
-        apply_scale(self.settings.get("ui_scale"))
-        tab = self.tabs.get()
-        self.close()
-        self.app.on_settings_changed()
-        self.app.open_settings(tab)
 
     def _show_log(self):
         path = log_file_path()

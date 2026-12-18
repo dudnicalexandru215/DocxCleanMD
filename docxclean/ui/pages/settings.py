@@ -1,6 +1,6 @@
 """Pagina „Setări”, ca Setările din Windows: categorii în stânga, căutare,
 rânduri cu explicație. Formularele de profil, fișiere și verificare sunt
-cele din SettingsWindow (aceeași logică de salvare); aici se schimbă doar
+cele din SettingsForms (aceeași logică de salvare); aici se schimbă doar
 cadrul și categoriile noi „Aspect” și „Integrare cu Windows”."""
 
 import os
@@ -11,7 +11,7 @@ import customtkinter as ctk
 from ... import integration
 from .. import theme
 from ..icons import icon
-from ..settings_window import APPEARANCE_LABELS, SCALE_LABELS, SettingsWindow, _key_for
+from ..settings_window import APPEARANCE_LABELS, SCALE_LABELS, SettingsForms, _key_for
 from ..theme import ACCENT_LABELS, C, PAD_PAGE, apply_scale, label, option_menu
 from ..widgets import card, icon_button, style_tile
 from .base import Page
@@ -42,7 +42,7 @@ class _Tabs:
         self.page.select(name)
 
 
-class SettingsPage(Page, SettingsWindow):
+class SettingsPage(Page, SettingsForms):
     scroll = False
 
     def build(self):

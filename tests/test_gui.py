@@ -64,7 +64,13 @@ def _fixtures():
                   if f.endswith(".docx"))
 
 
-def test_first_start_opens_the_wizard(root):
+def test_first_start_opens_the_wizard(root, monkeypatch):
+    from docxclean import integration
+    # ultimul pas scrie în registru: în test nu se atinge meniul real din Explorer
+    written = {}
+    for name in ("set_context_menu", "set_open_with", "set_autostart"):
+        monkeypatch.setattr(integration, name, lambda on, n=name: written.update({n: on}))
+    monkeypatch.setattr(integration, "notify_shell", lambda: None)
     for child in root.winfo_children():
         child.destroy()
     app = gui.DocxCleanApp(root, settings=Settings({}, persist=False))
@@ -75,6 +81,7 @@ def test_first_start_opens_the_wizard(root):
     wizard.next()           # ultimul pas: „Gata”
     assert app.settings.get("setup_done") is True
     assert app.page != "wizard"
+    assert written.get("set_autostart") is False
 
 
 def test_every_page_builds(app):

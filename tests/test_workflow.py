@@ -85,6 +85,17 @@ def test_saved_result_is_forgotten_when_the_file_changes(tmp_path):
     assert groups.result_for(folder, path) is None
 
 
+def test_saved_report_path_outside_the_folder_is_dropped(tmp_path):
+    folder = tmp_path / "student"
+    folder.mkdir()
+    path = _doc(folder / "a.docx", ["Text"])
+    groups.save_result(str(folder), path, {"html_path": "C:/Windows/System32/calc.exe"})
+    assert groups.result_for(str(folder), path)["html_path"] == ""
+    good = str(folder / "a_Verificare.html")
+    groups.save_result(str(folder), path, {"html_path": good})
+    assert groups.result_for(str(folder), path)["html_path"] == good
+
+
 def test_style_outlier_is_the_work_written_differently():
     usual = {"sentence": 18.0, "word": 5.6, "variety": 0.55}
     works = {"a": usual, "b": dict(usual, sentence=19.0), "c": dict(usual, word=5.8),
@@ -180,3 +191,30 @@ def test_open_with_and_autostart_round_trip(test_root):
     integration.set_autostart(False, root=test_root)
     assert not integration.open_with_enabled(root=test_root)
     assert not integration.autostart_enabled(root=test_root)
+
+
+# --- un singur program deschis -----------------------------------------------------
+
+def test_second_launch_hands_its_files_to_the_first(monkeypatch):
+    if sys.platform != "win32":
+        pytest.skip("doar pe Windows")
+    import time
+    from docxclean import single_instance
+    monkeypatch.setattr(single_instance, "_address",
+                        lambda: rf"\\.\pipe\DocxCleanMD-test-{os.getpid()}")
+    assert not single_instance.send_to_running(["--clean", "a.docx"])   # nimeni nu ascultă
+    server = single_instance.InstanceServer()
+    assert single_instance.send_to_running(["--clean", "a.docx"])
+    for _ in range(50):
+        got = server.poll()
+        if got:
+            break
+        time.sleep(0.05)
+    assert got == [["--clean", "a.docx"]]
+
+
+def test_command_line_actions_are_parsed(tmp_path):
+    from docxclean.gui import parse_args
+    doc = _doc(tmp_path / "a.docx", ["x"])
+    assert parse_args(["--check", doc, "lipsă.docx"]) == ("check", False, False, [doc])
+    assert parse_args(["--tray"])[1] is True

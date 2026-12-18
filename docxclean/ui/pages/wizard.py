@@ -54,6 +54,7 @@ class WizardPage(Page):
         self.role = "student"
         self.menu_on = bool(choices.get("context_menu", True))
         self.open_with_on = bool(choices.get("open_with", True))
+        self.autostart_on = bool(choices.get("autostart", False))
         outer = ctk.CTkFrame(self.frame, fg_color="transparent")
         outer.place(relx=0.5, rely=0.45, anchor="center")
         self.dots = label(outer, self.fonts, "", kind="small")
@@ -130,18 +131,22 @@ class WizardPage(Page):
                                     "Meniul DocxClean MD la clic dreapta pe documente")
         self.open_sw = theme.switch(self.body, self.fonts,
                                     "Programul apare în „Deschide cu” (Word rămâne implicit)")
-        for sw, on in ((self.menu_sw, self.menu_on), (self.open_sw, self.open_with_on)):
+        self.auto_sw = theme.switch(self.body, self.fonts,
+                                    "Pornește cu Windows, ascuns lângă ceas")
+        for sw, on in ((self.menu_sw, self.menu_on), (self.open_sw, self.open_with_on),
+                       (self.auto_sw, self.autostart_on)):
             if on:
                 sw.select()
             sw.pack(anchor="w", pady=6)
         if integration.winreg is None:
-            for sw in (self.menu_sw, self.open_sw):
+            for sw in (self.menu_sw, self.open_sw, self.auto_sw):
                 sw.deselect()
                 sw.configure(state="disabled")
 
     def next(self):
         if self.step == len(STEPS) - 1:
             self.menu_on, self.open_with_on = bool(self.menu_sw.get()), bool(self.open_sw.get())
+            self.autostart_on = bool(self.auto_sw.get())
             self.finish(apply=True)
             return
         self.step += 1
@@ -161,6 +166,7 @@ class WizardPage(Page):
                 try:
                     integration.set_context_menu(self.menu_on)
                     integration.set_open_with(self.open_with_on)
+                    integration.set_autostart(self.autostart_on)
                     integration.notify_shell()
                 except OSError:
                     log.exception("Integrarea cu Windows a eșuat")
