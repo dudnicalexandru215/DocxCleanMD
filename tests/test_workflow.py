@@ -342,3 +342,25 @@ def test_paraphrase_with_other_endings_and_order_is_found(tmp_path):
                                    "informațiile în tabelele legate prin cheile lor."])
     pair = compare_group([a, b])["pairs"][0]
     assert pair["share"] < 50 <= pair["fuzzy"]
+
+
+def test_archived_groups_leave_the_workspace_but_stay_in_the_archive(tmp_path):
+    import zipfile
+
+    from docxclean import archive
+    root = str(tmp_path / "DocxClean MD" / "Grupe")
+    old = groups.create_student(root, "TI-2141", "Ion")
+    new = groups.create_student(root, "TI-2241", "Ana")
+    _doc(os.path.join(old, "referat.docx"), [_SHARED])
+    work = _doc(os.path.join(new, "referat.docx"), [_SHARED])
+    groups.set_group_lang(root, "TI-2141", "ru")
+    groups.set_archived(root, "TI-2141", True)
+    assert groups.list_groups(root) == ["TI-2241"]
+    assert groups.list_groups(root, archived=True) == ["TI-2141"]
+    assert groups.group_lang(root, "TI-2141") == "ru"            # limba nu se pierde
+    summary = archive.archive_summary(work, root, skip_folder=new)
+    assert [m["name"] for m in summary["matches"]] == ["TI-2141/Ion/referat.docx"]
+    path = groups.export_group(root, "TI-2141", str(tmp_path))
+    assert "TI-2141/Ion/referat.docx" in zipfile.ZipFile(path).namelist()
+    groups.set_archived(root, "TI-2141", False)
+    assert groups.list_groups(root) == ["TI-2141", "TI-2241"]

@@ -109,6 +109,11 @@
       <p class="muted small">Fiecare student are dosarul lui, cu toate lucrările. Se păstrează pe telefon.</p>
       <ul id="group-list" class="list nav-list"></ul>
       <p id="groups-empty" class="empty muted small" hidden>Nicio grupă încă. Adaugă prima mai jos.</p>
+      <details id="archived-groups" hidden>
+        <summary id="archived-title">Grupe arhivate</summary>
+        <p class="muted small">Nu stau în lucru, dar fiecare lucrare nouă se compară și cu lucrările lor.</p>
+        <ul id="archived-list" class="list nav-list"></ul>
+      </details>
       <form class="inline-form three" id="group-form">
         <label for="group-name" class="sr-only">Numele grupei</label>
         <input type="text" id="group-name" placeholder="Numele grupei, de exemplu AA-0123" maxlength="60" required>
@@ -140,6 +145,7 @@
       <button type="button" id="group-compare" class="primary">Compară lucrările grupei</button>
       <p class="muted small">Se compară cea mai nouă lucrare a fiecărui student.</p>
       <section id="group-result" class="result" aria-live="polite"></section>
+      <button type="button" id="group-archive" class="secondary">Arhivează grupa</button>
       <button type="button" id="group-delete" class="link danger-link">Șterge grupa</button>
     </section>
 

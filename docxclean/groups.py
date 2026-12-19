@@ -16,7 +16,7 @@ from .config import log
 from .readers import CHECK_EXTS
 
 CACHE = ".docxclean.json"
-GROUP_INFO = ".docxclean-group.json"   # în folderul grupei: limba (grupele rusofone)
+GROUP_INFO = ".docxclean-group.json"   # în folderul grupei: limba și dacă e arhivată
 GROUP_LANGS = {"ro": "Română", "ru": "Русский"}
 STYLE_DIFF = 0.35          # cu cât se poate abate o lucrare de media studentului
 _SENT_RE = re.compile(r"[.!?…]+\s+")
@@ -45,8 +45,15 @@ def _dirs(path):
         return []
 
 
-def list_groups(root: str) -> list:
-    return _dirs(root)
+def list_groups(root: str, archived=False) -> list:
+    """Grupele active (archived=False), cele arhivate (True) sau toate (None).
+    Grupele arhivate nu stau în lucru, dar lucrările lor rămân în arhiva cu care
+    se compară lucrările noi (archive.py): așa se vede o lucrare de anul trecut
+    predată din nou."""
+    names = _dirs(root)
+    if archived is None:
+        return names
+    return [g for g in names if group_info(root, g).get("archived", False) == archived]
 
 
 def create_group(root: str, name: str, lang: str = "ro") -> str:
@@ -57,22 +64,45 @@ def create_group(root: str, name: str, lang: str = "ro") -> str:
     return path
 
 
-def group_lang(root: str, group: str) -> str:
-    """Limba grupei: „ro” sau „ru”; „ro” dacă nu s-a ales."""
+def group_info(root: str, group: str) -> dict:
+    """{"lang": "ro" | "ru", "archived": bool}; valorile implicite dacă fișierul lipsește."""
     try:
         with open(os.path.join(root, group, GROUP_INFO), encoding="utf-8") as f:
-            lang = json.load(f).get("lang")
-    except (OSError, ValueError, AttributeError):
-        return "ro"
-    return lang if lang in GROUP_LANGS else "ro"
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    return {"lang": data.get("lang") if data.get("lang") in GROUP_LANGS else "ro",
+            "archived": data.get("archived") is True}
+
+
+def _set_group_info(root: str, group: str, **changes):
+    info = group_info(root, group)
+    info.update(changes)
+    with open(os.path.join(root, group, GROUP_INFO), "w", encoding="utf-8") as f:
+        json.dump(info, f)
+
+
+def group_lang(root: str, group: str) -> str:
+    """Limba grupei: „ro” sau „ru”; „ro” dacă nu s-a ales."""
+    return group_info(root, group)["lang"]
 
 
 def set_group_lang(root: str, group: str, lang: str):
     if lang not in GROUP_LANGS:
         raise ValueError(f"Limbă necunoscută: {lang}")
-    path = os.path.join(root, group, GROUP_INFO)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump({"lang": lang}, f)
+    _set_group_info(root, group, lang=lang)
+
+
+def set_archived(root: str, group: str, archived: bool):
+    _set_group_info(root, group, archived=bool(archived))
+
+
+def export_group(root: str, group: str, dest_folder: str) -> str:
+    """Copie .zip a grupei (toți studenții și lucrările), de exemplu pentru catedră."""
+    base = os.path.join(dest_folder, safe_name(group))
+    return shutil.make_archive(base, "zip", root_dir=root, base_dir=group)
 
 
 def list_students(root: str, group: str) -> list:

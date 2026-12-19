@@ -897,8 +897,17 @@ function navRow(text, note, iconName, onClick, extra) {
 }
 
 async function renderGroups() {
-  const groups = (await dbAll("groups")).sort(byName);
+  const all = (await dbAll("groups")).sort(byName);
+  const groups = all.filter((g) => !g.archived);
+  const archived = all.filter((g) => g.archived);
   const students = await dbAll("students");
+  $("archived-groups").hidden = archived.length === 0;
+  $("archived-title").textContent = `Grupe arhivate (${archived.length})`;
+  $("archived-list").replaceChildren(...archived.map((g) => navRow(g.name,
+    count(students.filter((s) => s.groupId === g.id).length, "student", "studenți"), "history", () => {
+      view.group = g;
+      openPage("group");
+    })));
   $("group-list").replaceChildren(...groups.map((g) => {
     const n = students.filter((s) => s.groupId === g.id).length;
     const note = count(n, "student", "studenți") + (g.lang === "ru" ? " · RU" : "");
@@ -923,6 +932,7 @@ function worstPill(docs) {
 async function renderGroup() {
   if (!view.group) return;
   $("group-lang-edit").value = view.group.lang === "ru" ? "ru" : "ro";
+  $("group-archive").textContent = view.group.archived ? "Readu grupa în lucru" : "Arhivează grupa";
   const students = (await dbBy("students", "group", view.group.id)).sort(byName);
   const rows = [];
   for (const s of students) {
@@ -1315,6 +1325,12 @@ $("group-form").addEventListener("submit", async (e) => {
   await dbPut("groups", { name, lang: $("group-lang").value, added: Date.now() });
   $("group-name").value = "";
   renderGroups();
+});
+// grupa arhivată iese din lucru, dar lucrările ei rămân în arhiva comparată (archiveFor)
+$("group-archive").addEventListener("click", async () => {
+  view.group.archived = !view.group.archived;
+  await dbPut("groups", view.group);
+  history.back();
 });
 $("group-lang-edit").addEventListener("change", async (e) => {
   view.group.lang = e.target.value;

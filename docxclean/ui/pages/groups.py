@@ -36,6 +36,7 @@ class GroupsPage(Page):
         self.group = None
         self.student = None
         self.matrix = {}          # grupă -> {(a, b): procent}
+        self.show_archived = False  # lista grupelor arhivate, deschisă la cerere
         self.frame.grid_columnconfigure(2, weight=1)
         self.frame.grid_rowconfigure(1, weight=1)
         top = ctk.CTkFrame(self.frame, fg_color="transparent")
@@ -93,13 +94,22 @@ class GroupsPage(Page):
     def refresh(self):
         self.root_label.configure(text=f"Folderul grupelor: {self.root}")
         groups = G.list_groups(self.root)
-        if self.group not in groups:
+        archived = G.list_groups(self.root, archived=True)
+        if self.group not in groups + archived:
             self.group, self.student = (groups[0] if groups else None), None
         self.clear(self.groups_col.list)
         for g in groups:
             text = g + ("  · RU" if G.group_lang(self.root, g) == "ru" else "")
             self._item(self.groups_col.list, text, g == self.group and not self.student,
                        lambda g=g: self.pick(g, None), "group")
+        if archived:
+            arrow = "▾" if self.show_archived else "▸"
+            icon_button(self.groups_col.list, self.fonts, f"{arrow} Arhivate ({len(archived)})",
+                        self.toggle_archived, kind="link").pack(anchor="w", pady=(8, 2))
+            if self.show_archived or self.group in archived:
+                for g in archived:
+                    self._item(self.groups_col.list, g, g == self.group and not self.student,
+                               lambda g=g: self.pick(g, None), "history")
         self.clear(self.students_col.list)
         students = G.list_students(self.root, self.group) if self.group else []
         if self.student not in students:
@@ -175,10 +185,22 @@ class GroupsPage(Page):
         page_head = ctk.CTkFrame(box, fg_color="transparent")
         page_head.pack(fill="x", pady=(0, 8))
         label(page_head, self.fonts, self.group, kind="title").pack(side="left")
-        icon_button(page_head, self.fonts, "Verifică tot", self.check_group, "check",
-                    kind="primary").pack(side="right")
-        icon_button(page_head, self.fonts, "Compară lucrările", self.compare_group,
-                    "compare").pack(side="right", padx=(0, 6))
+        archived = G.group_info(self.root, self.group)["archived"]
+        if archived:
+            icon_button(page_head, self.fonts, "Readu în lucru", lambda: self.archive_group(False),
+                        "sync", kind="primary").pack(side="right")
+            icon_button(page_head, self.fonts, "Exportă .zip", self.export_group,
+                        "open").pack(side="right", padx=(0, 6))
+            label(box, self.fonts, "Grupă arhivată. Nu stă în lucru, dar fiecare lucrare nouă se "
+                  "compară și cu lucrările ei: așa se vede o lucrare din anii trecuți predată "
+                  "din nou sau cumpărată.", kind="small", wraplength=560).pack(fill="x", pady=(0, 8))
+        else:
+            icon_button(page_head, self.fonts, "Verifică tot", self.check_group, "check",
+                        kind="primary").pack(side="right")
+            icon_button(page_head, self.fonts, "Compară lucrările", self.compare_group,
+                        "compare").pack(side="right", padx=(0, 6))
+            icon_button(page_head, self.fonts, "Arhivează", lambda: self.archive_group(True),
+                        "history", kind="link").pack(side="right", padx=(0, 6))
         label(box, self.fonts, f"{len(students)} studenți, {len(latest)} cu lucrări. Compararea "
               "ia ultima lucrare a fiecăruia.", kind="small").pack(fill="x")
         lang_row = ctk.CTkFrame(box, fg_color="transparent")
@@ -216,6 +238,35 @@ class GroupsPage(Page):
                              text_color=C[color]).pack(side="left", padx=(0, 8))
             icon_button(row.right, self.fonts, "Deschide", lambda s=student: self.pick(self.group, s),
                         height=28).pack(side="left")
+
+    def toggle_archived(self):
+        self.show_archived = not self.show_archived
+        self.refresh()
+
+    def archive_group(self, archived):
+        try:
+            G.set_archived(self.root, self.group, archived)
+        except OSError as e:
+            self.app.set_status(f"Nu pot salva grupa: {e}", kind="error")
+            return
+        self.app.set_status(
+            f"Grupa {self.group} e în arhivă: nu mai stă în lucru, dar lucrările ei se compară "
+            "cu cele noi." if archived else f"Grupa {self.group} e din nou în lucru.", kind="success")
+        if archived:
+            self.group, self.student = None, None
+        self.refresh()
+
+    def export_group(self):
+        folder = filedialog.askdirectory(title="Unde salvez copia .zip a grupei")
+        if not folder:
+            return
+        try:
+            path = G.export_group(self.root, self.group, folder)
+        except OSError as e:
+            self.app.set_status(f"Nu pot exporta grupa: {e}", kind="error")
+            return
+        self.app.set_status(f"Salvat: {os.path.basename(path)}", kind="success")
+        self.app.show_in_folder(path)
 
     def set_lang(self, name):
         lang = next(k for k, v in G.GROUP_LANGS.items() if v == name)

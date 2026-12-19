@@ -31,7 +31,7 @@ def archive_paths(groups_root: str, skip_folder: str = "") -> list:
     versiunile lui anterioare nu sunt copiere."""
     skip = os.path.normcase(os.path.realpath(skip_folder)) if skip_folder else ""
     paths = documents(archive_dir(groups_root))
-    for group in list_groups(groups_root):
+    for group in list_groups(groups_root, archived=None):   # și grupele arhivate
         for student in list_students(groups_root, group):
             folder = student_dir(groups_root, group, student)
             if skip and os.path.normcase(os.path.realpath(folder)) == skip:
