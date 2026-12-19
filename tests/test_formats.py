@@ -6,8 +6,8 @@ import zipfile
 
 import pytest
 
-from docxclean.clean.rm_standard import _para_is_code, heading_level
 from docxclean.core import formats, ocr
+from docxclean.core.paragraphs import _para_is_code, heading_level
 from docxclean.core.readers import CHECK_EXTS, open_document
 
 ODF_TEXT = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"

@@ -23,9 +23,9 @@ from docx.oxml.ns import qn
 
 from ..check.finder import _body_paragraphs, _run_text, cited_quote_spans
 from ..check.report import _CSS, _free_path
-from ..clean.rm_standard import _is_bibliography_heading, heading_level
 from ..core.config import __version__
 from ..core.homoglyphs import fold, main_script
+from ..core.paragraphs import _is_bibliography_heading, heading_level
 from ..core.readers import open_document
 
 SHINGLE = 6            # cuvinte într-o secvență comparată

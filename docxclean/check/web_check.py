@@ -16,8 +16,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from ..clean.rm_standard import _is_bibliography_heading
 from ..core.config import __version__, log
+from ..core.paragraphs import _is_bibliography_heading
 
 MAX_QUERIES = 12          # câte bucăți se caută într-o lucrare
 PHRASE_WORDS = 8          # cuvinte într-o bucată căutată

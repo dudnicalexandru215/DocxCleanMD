@@ -12,6 +12,7 @@ from ..check.ai_traces import (
     _clear_app_company_manager,
 )
 from ..core.config import RUN_KEEP_TAGS, log
+from ..core.paragraphs import _para_is_code
 from ..core.text_clean import clean_text
 from ..core.xml_utils import (
     _clean_metadata,
@@ -31,7 +32,7 @@ from ..core.xml_utils import (
     iter_all_paragraphs,
     iter_all_tables,
 )
-from .rm_standard import _para_is_code, _strip_leading_manual_indent
+from .rm_standard import _strip_leading_manual_indent
 
 # ---------------------------------------------------------------------------
 # Pasul 1 — Curățare AI Slop & XML

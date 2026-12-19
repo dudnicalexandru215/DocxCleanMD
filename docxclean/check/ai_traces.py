@@ -10,8 +10,8 @@ from docx import Document
 from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
-from ..clean.rm_standard import _doc_has_toc, _run_font_name, heading_level
 from ..core.config import AI_BLUE_COLORS, HEADING_NUM_RE, log, parse_part
+from ..core.paragraphs import _doc_has_toc, _run_font_name, heading_level
 from ..core.text_clean import (
     _AI_TRACKING_TOKENS,
     _MATH_ALNUM_MAP,

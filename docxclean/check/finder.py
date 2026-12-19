@@ -14,9 +14,9 @@ from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
 from ..clean.compliance import check_compliance
-from ..clean.rm_standard import _para_is_code, heading_level
 from ..core.config import CAPTION_FIG_RE, CAPTION_TAB_RE
 from ..core.homoglyphs import mixed_words
+from ..core.paragraphs import _para_is_code, heading_level
 from ..core.text_clean import _AI_TOKENS_RE, AI_CITATION_RES, RE_MD_HASHES
 from .ai_traces import (
     _AI_CAT_LABELS_RO,
