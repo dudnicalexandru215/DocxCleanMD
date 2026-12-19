@@ -18,6 +18,7 @@ from ...config import log
 from ...mistake_finder import KINDS, check_file, verdict_line, write_batch_summary
 from ...pdf_export import export_pdf, word_available
 from ...pipeline import PROGRESS_STEPS, process_document_with_stats
+from ...readers import count_words
 from ...summary import summarize_changes
 from .. import dialogs, theme
 from ..icons import icon
@@ -144,10 +145,46 @@ def _finish_clean(app, job):
                    [("Deschide folderul", lambda: app.show_in_folder(app.last_output))])
 
 
+FAST_COUNT_EXTS = {".docx", ".txt", ".md", ".markdown"}   # .doc/.odt trec prin Word: prea lent
+
+
+def short_documents(paths, min_words) -> list:
+    """[(nume, cuvinte)] pentru documentele sub prag, numărate înainte de verificare."""
+    if not min_words:
+        return []
+    out = []
+    for path in paths:
+        if os.path.splitext(path)[1].lower() not in FAST_COUNT_EXTS:
+            continue
+        try:
+            words = count_words(path)
+        except (ValueError, OSError):
+            continue   # verificarea îl va raporta ca eroare, cu motivul
+        if words < min_words:
+            out.append((os.path.basename(path), words))
+    return out
+
+
+def confirm_short(app, paths) -> bool:
+    """Întreabă dacă verifică totuși textele prea scurte; False = nu porni verificarea."""
+    min_words = app.settings.get("finder", "min_words")
+    short = short_documents(paths, min_words)
+    if not short:
+        return True
+    names = "\n".join(f"{name}: {n} cuvinte" for name, n in short[:8])
+    more = f"\n... și încă {len(short) - 8}" if len(short) > 8 else ""
+    return messagebox.askyesno(
+        "DocxClean MD", f"Sub {min_words} de cuvinte:\n{names}{more}\n\nPe un text atât de scurt "
+        "semnele de stil și comparațiile sunt mai puțin sigure. Verific oricum?")
+
+
 def start_check(app, paths=None):
     paths = list(paths or app.targets())
     if not paths:
         app.set_status("Alege întâi documentele.", kind="warning")
+        return None
+    if not confirm_short(app, paths):
+        app.set_status("Verificarea nu a pornit.", kind="warning")
         return None
     kinds = list(app.settings.get("finder", "kinds"))
     phrases = list(app.settings.get("rules", "phrases"))
@@ -160,7 +197,8 @@ def start_check(app, paths=None):
         return check_file(path, kinds=kinds, out_dir=out_dir, phrases=phrases,
                           archive=lambda p: _archive(p, groups_root), spelling=spelling,
                           web=app.settings.get("finder", "web"),
-                          words=app.settings.get("rules", "words"))
+                          words=app.settings.get("rules", "words"),
+                          min_words=app.settings.get("finder", "min_words"))
 
     title = "Verificare: " + (os.path.basename(paths[0]) if len(paths) == 1 else f"{len(paths)} documente")
     return app.enqueue("check", title, paths, work, CHECK_STEPS, lambda job: _finish_check(app, job))

@@ -49,7 +49,7 @@ DEFAULTS = {
               "header_text": ""},
     "output": {"folder": "", "suffix": DEFAULT_SUFFIX, "open_after": False},
     "title": {},
-    "finder": {"kinds": list(KINDS), "spelling": True, "web": False},
+    "finder": {"kinds": list(KINDS), "spelling": True, "web": False, "min_words": 300},
     "check_updates": True,
 }
 
@@ -58,6 +58,19 @@ _TITLE_KEYS = {key for key, *_ in TITLE_FIELDS}
 
 def _bool(value, default):
     return value if isinstance(value, bool) else default
+
+
+MAX_MIN_WORDS = 5000   # pragul „text prea scurt”; 0 îl oprește
+
+
+def clean_min_words(value, default=300) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return default
+    try:
+        number = int(value)
+    except ValueError:
+        return default
+    return min(max(number, 0), MAX_MIN_WORDS)
 
 
 MAX_WORDS = 2000      # „Cuvintele mele”: destul pentru numele unei catedre întregi
@@ -155,6 +168,7 @@ def migrate(raw) -> dict:
             s["finder"]["kinds"] = [k for k in KINDS if k in finder["kinds"]]
         s["finder"]["spelling"] = _bool(finder.get("spelling"), True)
         s["finder"]["web"] = _bool(finder.get("web"), False)   # trimite bucăți de text pe internet
+        s["finder"]["min_words"] = clean_min_words(finder.get("min_words"))
 
     # profil șters sau necunoscut -> cel implicit
     s["profile"] = get_profile(s["profile"], s["custom_profiles"]).id

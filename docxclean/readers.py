@@ -283,3 +283,16 @@ def _office_to_document(path: str):
         # Document() citește tot fișierul în memorie: folderul temporar se poate șterge
         with open(out, "rb") as f:
             return Document(io.BytesIO(f.read()))
+
+
+_COUNT_RE = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def count_words(path: str) -> int:
+    """Câte cuvinte are documentul (text și tabele), înainte de verificare:
+    la un text foarte scurt programul întreabă dacă merită verificat."""
+    doc = open_document(path, text_only=True)
+    texts = [p.text for p in doc.paragraphs]
+    for table in doc.tables:
+        texts += [cell.text for row in table.rows for cell in row.cells]
+    return sum(len(_COUNT_RE.findall(t)) for t in texts)

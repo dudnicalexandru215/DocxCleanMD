@@ -371,7 +371,7 @@ def _layout(doc) -> list:
 
 
 def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True,
-                  lang=None, words=()) -> dict:
+                  lang=None, words=(), min_words=0) -> dict:
     """Raportul Mistake-Finder pentru un document deschis. Documentul nu se schimbă.
     kinds: tipurile de semne căutate (din Setări, fila „Verificare”); implicit toate.
     fingerprint=False pentru documente făcute de noi din .pdf, .txt etc.: amprenta
@@ -417,6 +417,12 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True
     fp = scan.get("generator_fingerprint") or {}
     if not fingerprint:
         fp = {"verdict_code": "na", "verdict_ro": "se verifică doar la fișierele .docx"}
+    notes = [i["message"] for i in check_compliance(doc, lang)]
+    count = scan.get("words", 0)
+    if min_words and count < min_words:
+        # amprenta din metadate rămâne valabilă; semnele de stil și comparația, mai puțin
+        notes.insert(0, f"Text scurt: {count} cuvinte (sub {min_words}). Semnele de stil, "
+                        "ortografia și comparațiile sunt mai puțin sigure pe atât de puțin text.")
     return {
         "kinds": [k for k in KINDS if k in wanted],
         "lang": lang,
@@ -431,8 +437,9 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True
         "verdict_code": fp.get("verdict_code", "none"),
         "verdict_ro": fp.get("verdict_ro", ""),
         "points": fp.get("effective_points", fp.get("overall_points", 0)),
-        "words": scan.get("words", 0),
-        "notes": [i["message"] for i in check_compliance(doc, lang)],
+        "words": count,
+        "short": bool(min_words and count < min_words),
+        "notes": notes,
         "teacher_notes": [],
     }
 
@@ -594,6 +601,14 @@ def _archive_lines(report: dict) -> list:
     return summary_lines(report["archive"])
 
 
+def add_file_info(report: dict, doc, is_docx: bool, student: str = ""):
+    """Proprietățile .docx (autor, minute de editare, revizii) și semnele lor în raport."""
+    from .file_info import read, warnings
+    report["file_info"] = read(doc, is_docx)
+    report["student"] = student
+    report["file_warnings"] = warnings(report["file_info"], student)
+
+
 def add_web_check(report: dict, web: dict):
     """Pune rezultatul căutării pe internet (web_check) în raport, cu semne la bucățile găsite."""
     from .web_check import marks_for
@@ -601,6 +616,11 @@ def add_web_check(report: dict, web: dict):
     if web and "copy" in report["kinds"]:
         marks_for(report, web)
         renumber(report)
+
+
+def _file_lines(report) -> list:
+    from .file_info import summary_lines
+    return summary_lines(report.get("file_info"), report.get("student", ""))
 
 
 def _web_lines(report) -> list:
@@ -626,7 +646,8 @@ def _web_html(report) -> str:
 def _append_notes(doc, report: dict):
     """La finalul copiei .docx: setările verificării, arhiva și observațiile profesorului."""
     doc.add_paragraph(settings_line(report)).runs[0].italic = True
-    for title, lines in (("Arhiva lucrărilor", _archive_lines(report)),
+    for title, lines in (("Proprietățile fișierului", _file_lines(report)),
+                         ("Arhiva lucrărilor", _archive_lines(report)),
                          ("Internet", _web_lines(report)),
                          ("Observațiile profesorului", report.get("teacher_notes") or [])):
         if lines:
@@ -656,6 +677,8 @@ def render_html(report: dict, title: str) -> str:
     teacher = f"<h2>Observațiile profesorului</h2><ul>{teacher}</ul>" if teacher else ""
     found = "".join(f"<li>{html.escape(line)}</li>" for line in _archive_lines(report))
     found = f"<h2>Arhiva lucrărilor</h2><ul>{found}</ul>" if found else ""
+    props = "".join(f"<li>{html.escape(line)}</li>" for line in _file_lines(report))
+    found = (f"<h2>Proprietățile fișierului</h2><ul>{props}</ul>" if props else "") + found
     found += _web_html(report)
     return f"""<!DOCTYPE html>
 <html lang="ro">
@@ -759,17 +782,20 @@ def _free_path(path: str) -> str:
 
 
 def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None, archive=None,
-               spelling=True, lang=None, web=False, words=()) -> dict:
+               spelling=True, lang=None, web=False, words=(), min_words=0,
+               student="") -> dict:
     """Verifică un document și salvează <nume>_Verificare.html și .docx lângă
     el sau în out_dir (folderul pentru rezultate din Setări). archive(cale) dă
     comparația cu arhiva lucrărilor (archive.archive_summary), care intră în raport.
-    web=True caută câteva bucăți în Wikipedia (web_check.py)."""
+    web=True caută câteva bucăți în Wikipedia (web_check.py). student: numele, pentru
+    a-l compara cu autorul din proprietățile fișierului (file_info.py)."""
     from .readers import open_document
 
     doc = open_document(src_path, text_only=True)
     is_docx = os.path.splitext(src_path)[1].lower() == ".docx"
     report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases, spelling=spelling,
-                           lang=lang, words=words)
+                           lang=lang, words=words, min_words=min_words)
+    add_file_info(report, doc, is_docx, student)
     report["archive"] = archive(src_path) if archive else None
     if web:
         from .web_check import check_online

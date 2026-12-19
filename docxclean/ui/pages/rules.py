@@ -4,7 +4,7 @@
 import customtkinter as ctk
 
 from ...mistake_finder import KINDS
-from ...settings import clean_phrases, clean_words
+from ...settings import clean_min_words, clean_phrases, clean_words
 from ..theme import C, PAD_PAGE, entry, label, option_menu
 from ..widgets import card, icon_button, page_title, section
 from .base import Page
@@ -50,6 +50,14 @@ class RulesPage(Page):
         if self.settings.get("finder", "web"):
             self.web.select()
         self.web.pack()
+        row = card(self.frame, self.fonts, "Text prea scurt",
+                   "Sub atâtea cuvinte programul întreabă înainte de verificare, iar raportul "
+                   "spune că semnele sunt mai puțin sigure. 0 oprește întrebarea.")
+        self.min_words = entry(row.right, self.fonts, width=80)
+        self.min_words.insert(0, str(self.settings.get("finder", "min_words")))
+        self.min_words.pack()
+        self.min_words.bind("<FocusOut>", lambda e: self.save_min_words())
+        self.min_words.bind("<Return>", lambda e: self.save_min_words())
         self.kinds_error = ctk.CTkLabel(self.frame, text="", font=self.fonts.small,
                                         text_color=C["danger"], anchor="w")
         self.kinds_error.pack(fill="x", padx=PAD_PAGE)
@@ -135,6 +143,17 @@ class RulesPage(Page):
         self.settings.set("rules", "words", words)
         self.words_note.configure(text=f"Salvat: {len(words)} cuvinte.")
         self.app.refresh_pages("check")
+
+    def save_min_words(self):
+        value = clean_min_words(self.min_words.get().strip(), -1)
+        if value < 0:
+            self.min_words.delete(0, "end")
+            self.min_words.insert(0, str(self.settings.get("finder", "min_words")))
+            self.app.set_status("Scrie un număr de cuvinte, de exemplu 300.", kind="warning")
+            return
+        self.settings.set("finder", "min_words", value)
+        self.min_words.delete(0, "end")
+        self.min_words.insert(0, str(value))
 
     def save_web(self):
         self.settings.set("finder", "web", bool(self.web.get()))

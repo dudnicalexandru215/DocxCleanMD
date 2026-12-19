@@ -18,6 +18,7 @@ from .groups import style_metrics, style_outliers
 from .mistake_finder import (
     KINDS,
     _append_notes,
+    add_file_info,
     add_web_check,
     annotate_docx,
     find_mistakes,
@@ -27,10 +28,10 @@ from .mistake_finder import (
 from .pipeline import PROGRESS_STEPS, process_document_with_stats
 from .profiles import BUILTIN_PROFILES, DEFAULT_PROFILE_ID, LIMITS, builtin_profile, \
     profile_from_dict
-from .readers import open_document
+from .readers import count_words, open_document
 from .review import apply_review, diff_documents
 from .web_check import result_from, samples
-from .settings import clean_phrases, clean_words
+from .settings import clean_min_words, clean_phrases, clean_words
 from .summary import summarize_changes
 from .title_page import apply_title_page
 
@@ -125,6 +126,14 @@ def _archive_option(found):
             "checked": int(found.get("checked", 0)), "matches": matches}
 
 
+def word_count(path: str) -> str:
+    """Câte cuvinte are lucrarea: pagina întreabă înainte de a verifica un text prea scurt."""
+    try:
+        return json.dumps({"words": count_words(path)})
+    except Exception as exc:
+        return _error(exc, path)
+
+
 def web_samples(path: str, options_json: str = "{}") -> str:
     """Bucățile de căutat pe internet, pentru pagina de pe telefon:
     {"lang", "samples": [{"para", "start", "end", "phrase"}]}."""
@@ -149,7 +158,9 @@ def check(path: str, options_json: str = "{}") -> str:
         is_docx = os.path.splitext(path)[1].lower() == ".docx"
         report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases,
                                spelling=opts.get("spelling", True) is not False,
-                               lang=opts.get("lang"), words=clean_words(opts.get("words") or []))
+                               lang=opts.get("lang"), words=clean_words(opts.get("words") or []),
+                               min_words=clean_min_words(opts.get("min_words"), 0))
+        add_file_info(report, doc, is_docx, str(opts.get("student") or "")[:120])
         report["archive"] = _archive_option(opts.get("archive"))
         if isinstance(opts.get("web"), dict):
             # căutarea în Wikipedia o face pagina (fetch), aici vine doar rezultatul
@@ -174,6 +185,8 @@ def check(path: str, options_json: str = "{}") -> str:
         "verdict": verdict_line(report),
         "lang": report["lang"],
         "style": style_metrics(text),
+        "file_warnings": report["file_warnings"],
+        "short": report["short"],
     }, ensure_ascii=False)
 
 
