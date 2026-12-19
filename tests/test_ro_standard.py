@@ -201,3 +201,21 @@ def test_long_quote_without_source_is_marked():
     report = find_mistakes(doc, kinds=["copy"], fingerprint=False)
     quotes = [[m for m in p["marks"] if "citat" in m["message"]] for p in report["paragraphs"]]
     assert [len(q) for q in quotes] == [1, 0, 0]
+
+
+def test_russian_work_needs_russian_parts_and_references():
+    from docxclean.compliance import check_compliance
+    doc = Document()
+    doc.add_heading("Введение", level=1)
+    doc.add_paragraph("Схема показана на рис. 1.1, данные в таблице 1.")
+    doc.add_heading("Глава 1. Анализ", level=1)
+    doc.add_paragraph("Рисунок 1.1 – Схема")
+    doc.add_paragraph("Рисунок 1.2 – График")
+    doc.add_paragraph("Таблица 1 – Данные")
+    doc.add_table(rows=1, cols=1)
+    found = check_compliance(doc, "ru")
+    issues = {i["code"]: i["message"] for i in found}
+    missing = [i["message"] for i in found if i["code"] == "missing_part"]
+    assert missing == ["Lipsește partea „Заключение”.", "Lipsește partea „Список литературы”."]
+    assert "см. рис. 1.2" in issues["fig_not_referenced"]
+    assert "tab_not_referenced" not in issues and "table_no_title" not in issues

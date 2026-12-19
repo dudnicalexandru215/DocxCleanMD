@@ -39,6 +39,13 @@ AI_PHRASE_PATTERNS = [
     ("asistent AI (EN)", re.compile(r"as an AI language model|as an AI\b|i hope this helps", re.IGNORECASE)),
     ("deschideri „certainly/delve” (EN)", re.compile(r"\bcertainly[,!]\b|\bdelve into\b", re.IGNORECASE)),
     ("tranziții furthermore/moreover (EN)", re.compile(r"\bfurthermore\b|\bmoreover\b", re.IGNORECASE)),
+    # rusă: grupele rusofone; formulele vin din aceleași liste de semne ale textului generat
+    ("„как языковая модель” (RU)", re.compile(r"\bкак (?:языковая модель|ИИ|искусственный интеллект)\b", re.IGNORECASE)),
+    ("„важно отметить” (RU)", re.compile(r"\b(?:важно|стоит|следует) (?:отметить|подчеркнуть|упомянуть)\b|\bнемаловажно\b", re.IGNORECASE)),
+    ("„играет ключевую роль” (RU)", re.compile(r"\bиграет (?:ключевую|важную|решающую) роль\b|\bнеотъемлемой? част(?:ь|ью)\b", re.IGNORECASE)),
+    ("„в современном мире” (RU)", re.compile(r"\bв (?:современном мире|эпоху цифровых технологий|наше время)\b", re.IGNORECASE)),
+    ("„открывает новые возможности” (RU)", re.compile(r"\bоткрыва(?:ет|ют) новые (?:возможности|горизонты)\b", re.IGNORECASE)),
+    ("„давайте разберёмся” (RU)", re.compile(r"\bдавайте (?:разбер[её]мся|рассмотрим подробнее)\b", re.IGNORECASE)),
 ]
 
 # Resturi din conversația cu asistentul și șabloane necompletate. Spre deosebire

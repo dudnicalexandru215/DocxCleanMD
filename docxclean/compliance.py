@@ -18,15 +18,23 @@ from .xml_utils import _para_has_image
 _CITATION_RE = re.compile(r"\[(\d+(?:\s*[,;\-–]\s*\d+)*)\]")
 _MAX_LISTED = 8        # câte numere de surse se enumeră într-un mesaj
 # părțile obligatorii ale unui raport; se cer doar la documente cu capitole
-_REQUIRED_PARTS = (("introducere", "Introducere"), ("concluz", "Concluzii"),
-                   ("bibliograf", "Bibliografie"))
+# (cheile din titlu în română și rusă, numele părții pe limba grupei)
+_REQUIRED_PARTS = ((("introducere", "введени"), {"ro": "Introducere", "ru": "Введение"}),
+                   (("concluz", "заключени", "вывод"), {"ro": "Concluzii", "ru": "Заключение"}),
+                   (("bibliograf", "литератур", "источник"),
+                    {"ro": "Bibliografie", "ru": "Список литературы"}))
 # numărul din legendă: „Figura 2.3”, „Tabelul 4”, „Fig. 1-2”
-_CAPTION_NUM_RE = re.compile(r"^\s*(?:fig\.?|figura|tabelul|tabel)\s*(\d+(?:[.\-]\d+)?)", re.IGNORECASE)
+_CAPTION_NUM_RE = re.compile(r"^\s*(?:fig\.?|figura|tabelul|tabel|рис\.|рисунок|таблица)\s*"
+                             r"(\d+(?:[.\-]\d+)?)", re.IGNORECASE)
 _CAPTION_MAX = 160          # o legendă e scurtă; un paragraf lung care începe cu „Figura 1” e text
 # trimiterile din text: „figura 2.1”, „fig. 3”, „tabelul 1.2”, „(tab. 4)”
-_FIG_REF_RE = re.compile(r"\b(?:fig\.|figur(?:a|ii|ile|ilor))\s*(\d+(?:[.\-]\d+)?)", re.IGNORECASE)
-_TAB_REF_RE = re.compile(r"\b(?:tab\.|tabel(?:ul|ului|ele|elor)?)\s*(\d+(?:[.\-]\d+)?)", re.IGNORECASE)
+_FIG_REF_RE = re.compile(r"\b(?:fig\.|figur(?:a|ii|ile|ilor)|рис\.|рисун(?:ок|ка|ке|ком|ки|ков|кам|ках))"
+                         r"\s*(\d+(?:[.\-]\d+)?)", re.IGNORECASE)
+_TAB_REF_RE = re.compile(r"\b(?:tab\.|tabel(?:ul|ului|ele|elor)?|табл\.|таблиц(?:а|ы|е|у|ей|ах|ам))"
+                         r"\s*(\d+(?:[.\-]\d+)?)", re.IGNORECASE)
 _KIND_NAMES = {"fig": ("Figura", "figurilor"), "tab": ("Tabelul", "tabelelor")}
+_REF_EXAMPLE = {"ro": {"fig": "vezi figura", "tab": "vezi tabelul"},
+                "ru": {"fig": "см. рис.", "tab": "см. табл."}}
 
 
 def _short(text: str, limit: int = 40) -> str:
@@ -76,7 +84,7 @@ def _numbering_gaps(numbers) -> list:
     return gaps
 
 
-def _caption_issues(add, captions, body_text):
+def _caption_issues(add, captions, body_text, lang="ro"):
     """Legendele: numerotate la rând și pomenite în text (cerința din metodicile RM:
     fiecare figură și tabel are trimitere înaintea lui)."""
     text = "\n".join(body_text)
@@ -97,11 +105,12 @@ def _caption_issues(add, captions, body_text):
             shown = ", ".join(missing[:_MAX_LISTED])
             more = f" și încă {len(missing) - _MAX_LISTED}" if len(missing) > _MAX_LISTED else ""
             add(f"{kind}_not_referenced", f"{title} {shown}{more} nu are trimitere în text "
-                                          f"(de exemplu „vezi {title.lower()} {missing[0]}”).")
+                                          f"(de exemplu „{_REF_EXAMPLE.get(lang, _REF_EXAMPLE['ro'])[kind]} {missing[0]}”).")
 
 
-def check_compliance(doc) -> list:
-    """Lista problemelor: dicționare {"code": ..., "message": ...}, în ordinea din document."""
+def check_compliance(doc, lang: str = "ro") -> list:
+    """Lista problemelor: dicționare {"code": ..., "message": ...}, în ordinea din document.
+    lang ("ro" sau "ru") alege doar numele părților cerute; titlurile se recunosc în ambele."""
     issues = []
 
     def add(code, message):
@@ -189,12 +198,12 @@ def check_compliance(doc) -> list:
                 add("citation_without_source", f"Trimiteri fără sursă în bibliografie: "
                                                f"{_numbers_list(extra)}.")
 
-    _caption_issues(add, captions, body_text)
+    _caption_issues(add, captions, body_text, lang)
 
     # părți obligatorii, doar la lucrări cu cel puțin două capitole
     h1_texts = [t.lower() for _i, lvl, t in headings if lvl == 1]
     if len(h1_texts) >= 2:
-        for key, name in _REQUIRED_PARTS:
-            if not any(key in t for t in h1_texts):
-                add("missing_part", f"Lipsește partea „{name}”.")
+        for keys, names in _REQUIRED_PARTS:
+            if not any(key in t for t in h1_texts for key in keys):
+                add("missing_part", f"Lipsește partea „{names.get(lang, names['ro'])}”.")
     return issues

@@ -901,7 +901,8 @@ async function renderGroups() {
   const students = await dbAll("students");
   $("group-list").replaceChildren(...groups.map((g) => {
     const n = students.filter((s) => s.groupId === g.id).length;
-    return navRow(g.name, count(n, "student", "studenți"), "people_team", () => {
+    const note = count(n, "student", "studenți") + (g.lang === "ru" ? " · RU" : "");
+    return navRow(g.name, note, "people_team", () => {
       view.group = g;
       openPage("group");
     });
@@ -921,6 +922,7 @@ function worstPill(docs) {
 
 async function renderGroup() {
   if (!view.group) return;
+  $("group-lang-edit").value = view.group.lang === "ru" ? "ru" : "ro";
   const students = (await dbBy("students", "group", view.group.id)).sort(byName);
   const rows = [];
   for (const s of students) {
@@ -1015,8 +1017,15 @@ async function addStudentDocs(chosen) {
   renderStudent();
 }
 
+// limba lucrărilor vine de la grupa studentului (grupele rusofone)
+async function studentLang(student) {
+  const group = (await dbAll("groups")).find((g) => g.id === student.groupId);
+  return group?.lang === "ru" ? "ru" : "ro";
+}
+
 async function checkStudent() {
   const docs = (await dbBy("docs", "student", view.student.id)).filter((d) => !d.result);
+  const lang = await studentLang(view.student);
   startBusy();
   let done = 0;
   for (const doc of docs) {
@@ -1025,7 +1034,7 @@ async function checkStudent() {
       // arhiva fără dosarul studentului: versiunile lui de dinainte nu sunt copiere
       const found = await archiveFor(docFile(doc), doc.studentId);
       const { result: r } = await request("check", { file: docFile(doc),
-        options: { ...checkOptions(), archive: found } });
+        options: { ...checkOptions(), archive: found, lang } });
       doc.result = { verdict_code: r.verdict_code, verdict: r.verdict, total: r.total, html: r.html,
         style: r.style, out_name: r.out_name, archive: found };
       await dbPut("docs", doc);
@@ -1303,9 +1312,13 @@ $("group-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = $("group-name").value.trim();
   if (!name) return;
-  await dbPut("groups", { name, added: Date.now() });
+  await dbPut("groups", { name, lang: $("group-lang").value, added: Date.now() });
   $("group-name").value = "";
   renderGroups();
+});
+$("group-lang-edit").addEventListener("change", async (e) => {
+  view.group.lang = e.target.value;
+  await dbPut("groups", view.group);
 });
 $("student-form").addEventListener("submit", async (e) => {
   e.preventDefault();

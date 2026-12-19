@@ -153,7 +153,13 @@ la Verificare și la Comparare.
    proprii, abrevierile și adresele web se sar. Termenii IT în engleză
    („markdown”, „middleware”, „commit-urile”) sunt cunoscuți dintr-o listă de
    aproape 4 650 de termeni; alți termeni de specialitate pot apărea ca necunoscuți. Ortografia se oprește separat în Reguli, de exemplu
-   pentru lucrări în rusă sau engleză.
+   pentru lucrări în engleză.
+   **Grupe rusofone:** fiecare grupă are limba lucrărilor (Română sau Русский),
+   aleasă pe pagina grupei pe PC și pe telefon. La o grupă rusofonă ortografia
+   folosește dicționarul rusesc, regulile despre diacritice și linia lungă (—)
+   nu se aplică, ghilimelele cerute sunt «…», iar metodica cere Введение,
+   Заключение, Список литературы și legende „Рисунок 1.1”, „Таблица 1”.
+   Lucrările verificate fără grupă primesc limba după alfabetul textului.
 5. **Foaia de titlu**: formularul și pagina A4 alături, cu șabloane.
 6. **Reguli**: ce marchează verificarea și lista ta de expresii.
 7. **Activitate**: coada de lucru (pauză, anulare) și istoricul.

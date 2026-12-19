@@ -290,3 +290,23 @@ def test_spelling_setting_defaults_on_and_survives_reload():
     again = Settings(json.loads(json.dumps(s.data)), persist=False)
     assert again.get("finder", "spelling") is False
     assert Settings({"finder": {"spelling": "da"}}, persist=False).get("finder", "spelling") is True
+
+
+def test_group_language_is_kept_in_the_group_folder(tmp_path):
+    root = str(tmp_path / "Grupe")
+    groups.create_group(root, "РУ-2241", lang="ru")
+    groups.create_group(root, "TI-2241")
+    assert groups.group_lang(root, "РУ-2241") == "ru"
+    assert groups.group_lang(root, "TI-2241") == "ro"
+    assert groups.list_groups(root) == ["TI-2241", "РУ-2241"]
+    groups.set_group_lang(root, "TI-2241", "ru")
+    assert groups.group_lang(root, "TI-2241") == "ru"
+
+
+def test_phone_check_follows_the_group_language(tmp_path):
+    import json
+
+    from docxclean.web_api import check
+    work = _doc(tmp_path / "w.docx", ["Это курсовая работа — тире здесь правильное."])
+    assert json.loads(check(work, json.dumps({"lang": "ru"})))["lang"] == "ru"
+    assert json.loads(check(work, json.dumps({"lang": "ro"})))["lang"] == "ro"

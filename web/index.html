@@ -109,14 +109,27 @@
       <p class="muted small">Fiecare student are dosarul lui, cu toate lucrările. Se păstrează pe telefon.</p>
       <ul id="group-list" class="list nav-list"></ul>
       <p id="groups-empty" class="empty muted small" hidden>Nicio grupă încă. Adaugă prima mai jos.</p>
-      <form class="inline-form" id="group-form">
+      <form class="inline-form three" id="group-form">
         <label for="group-name" class="sr-only">Numele grupei</label>
         <input type="text" id="group-name" placeholder="Numele grupei, de exemplu AA-0123" maxlength="60" required>
+        <label for="group-lang" class="sr-only">Limba lucrărilor</label>
+        <select id="group-lang">
+          <option value="ro">Română</option>
+          <option value="ru">Русский</option>
+        </select>
         <button type="submit" class="secondary">Adaugă grupa</button>
       </form>
     </section>
 
     <section class="page" data-page="group" hidden>
+      <div class="field">
+        <label for="group-lang-edit">Limba lucrărilor</label>
+        <select id="group-lang-edit">
+          <option value="ro">Română</option>
+          <option value="ru">Русский</option>
+        </select>
+      </div>
+      <p class="muted small">Dicționarul, diacriticele și părțile cerute (Introducere sau Введение) urmează limba grupei.</p>
       <ul id="student-list" class="list nav-list"></ul>
       <p id="students-empty" class="empty muted small" hidden>Niciun student încă.</p>
       <form class="inline-form" id="student-form">

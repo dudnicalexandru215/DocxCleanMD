@@ -141,3 +141,30 @@ def test_spelling_knows_it_terms_and_romanian_endings_after_a_hyphen():
                             "middleware-ul verifică commit-urile din frontend-ului. "
                             "Un framwork-ul greșit rămâne marcat.")
     assert [m["message"].split("„")[1].split("”")[0] for m in marks] == ["framwork-ul"]
+
+
+def _ru_doc():
+    from docx import Document
+    doc = Document()
+    doc.add_paragraph("Студенты написали курсовую работу — это нормально, ошибкка здесь одна.")
+    doc.add_paragraph("Важно отметить, что база данных играет ключевую роль.")
+    doc.add_paragraph("Мы si fara diacritice не проверяем в русском тексте.")
+    return doc
+
+
+def test_russian_work_uses_russian_rules():
+    from docxclean.mistake_finder import find_mistakes
+    report = find_mistakes(_ru_doc(), fingerprint=False)
+    assert report["lang"] == "ru"
+    messages = [m["message"] for p in report["paragraphs"] for m in p["marks"]]
+    assert any("„ошибкка”; poate „ошибка”" in m for m in messages)
+    assert not any("linie lungă" in m for m in messages)          # в русском тире правильное
+    assert not any("fără diacritice" in m for m in messages)
+    assert any("(RU)" in m for m in messages)                       # „важно отметить”
+
+
+def test_group_language_overrides_detection():
+    from docxclean.mistake_finder import find_mistakes
+    report = find_mistakes(_ru_doc(), fingerprint=False, lang="ro", kinds=["ai_style"])
+    assert report["lang"] == "ro"
+    assert any("linie lungă" in m["message"] for p in report["paragraphs"] for m in p["marks"])

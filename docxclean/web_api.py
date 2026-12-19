@@ -130,7 +130,8 @@ def check(path: str, options_json: str = "{}") -> str:
         doc = open_document(path, text_only=True)
         is_docx = os.path.splitext(path)[1].lower() == ".docx"
         report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases,
-                               spelling=opts.get("spelling", True) is not False)
+                               spelling=opts.get("spelling", True) is not False,
+                               lang=opts.get("lang"))
         report["archive"] = _archive_option(opts.get("archive"))
         text = "\n".join(p.text for p in doc.paragraphs)
         page = render_html(report, os.path.basename(path))
@@ -148,6 +149,7 @@ def check(path: str, options_json: str = "{}") -> str:
         "counts": report["counts"],
         "verdict_code": report["verdict_code"],
         "verdict": verdict_line(report),
+        "lang": report["lang"],
         "style": style_metrics(text),
     }, ensure_ascii=False)
 

@@ -1,4 +1,4 @@
-"""Ortografia română: cuvintele care nu sunt în dicționarul Rospell.
+"""Ortografia: cuvintele care nu sunt în dicționarul limbii (română sau rusă).
 
 Dicționarul (assets/dict/ro_RO.dic și .aff, Rospell 3.3.10, licență GPL 2.0 /
 LGPL 2.1 / MPL 1.1 la alegere) e același ca în LibreOffice și Firefox. Îl citește
@@ -20,7 +20,8 @@ from .config import PROJECT_DIR, log
 
 # în exe dicționarul stă lângă cod (DocxCleanMD.spec), ca fonturile din ui/theme.py
 DICT_DIR = os.path.join(getattr(sys, "_MEIPASS", PROJECT_DIR), "assets", "dict")
-DICT_PATH = os.path.join(DICT_DIR, "ro_RO")
+# română: Rospell; rusă (grupele rusofone): dicționarul lui A. Lebedev din LibreOffice (BSD)
+DICT_PATHS = {"ro": os.path.join(DICT_DIR, "ro_RO"), "ru": os.path.join(DICT_DIR, "ru_RU")}
 # termenii IT în engleză (cspell, MIT), generați de tools/make_terms.py
 TERMS_PATH = os.path.join(DICT_DIR, "terms_tech.txt")
 # terminațiile românești puse cu cratimă după un termen străin: framework-ul, commit-urile
@@ -31,24 +32,24 @@ _WORD_RE = re.compile(r"[^\W\d_]+(?:[-'’][^\W\d_]+)*")
 _SKIP_RE = re.compile(r"(?:https?://|www\.)\S+|\S+@\S+\.\w+", re.IGNORECASE)
 _CEDILLA = str.maketrans("şţŞŢ", "șțȘȚ")      # sedila are regula ei în mistake_finder
 
-_dictionary = None
+_dictionaries = {}
 _terms = None
-_loaded = False
 _lock = threading.Lock()
 
 
-def dictionary():
-    """Dicționarul, încărcat o singură dată (~1 s); None dacă lipsește spylls sau fișierul."""
-    global _dictionary, _loaded
+def dictionary(lang: str = "ro"):
+    """Dicționarul limbii, încărcat o singură dată (~1 s); None dacă lipsește spylls
+    sau fișierul."""
     with _lock:
-        if not _loaded:
-            _loaded = True
+        if lang not in _dictionaries:
+            path = DICT_PATHS.get(lang, DICT_PATHS["ro"])
             try:
                 from spylls.hunspell import Dictionary
-                _dictionary = Dictionary.from_files(DICT_PATH)
+                _dictionaries[lang] = Dictionary.from_files(path)
             except (ImportError, OSError):
-                log.warning("Dicționarul românesc nu s-a încărcat: %s", DICT_PATH, exc_info=True)
-    return _dictionary
+                log.warning("Dicționarul nu s-a încărcat: %s", path, exc_info=True)
+                _dictionaries[lang] = None
+    return _dictionaries[lang]
 
 
 def tech_terms() -> set:
@@ -74,8 +75,9 @@ def _sentence_start(text: str, start: int) -> bool:
 class Checker:
     """Verifică mai multe paragrafe la rând; ține minte ce cuvinte a căutat deja."""
 
-    def __init__(self, max_suggested: int = MAX_SUGGESTED):
-        self.dict = dictionary()
+    def __init__(self, lang: str = "ro", max_suggested: int = MAX_SUGGESTED):
+        self.lang = lang
+        self.dict = dictionary(lang)
         self.terms = tech_terms()
         self.known = {}
         self.suggestions = {}
@@ -91,7 +93,8 @@ class Checker:
                 # „framework-ul”, „python-docx”: fiecare parte cunoscută, iar după
                 # cratimă poate veni o terminație românească
                 *parts, last = word.split("-")
-                parts += [] if last.lower() in RO_ENDINGS else [last]
+                ending = self.lang == "ro" and last.lower() in RO_ENDINGS
+                parts += [] if ending else [last]
                 ok = all(self._plain(p) for p in parts)
             self.known[word] = ok
         return self.known[word]

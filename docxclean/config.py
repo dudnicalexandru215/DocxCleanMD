@@ -69,8 +69,9 @@ PPR_JUNK_TAGS = ["w:shd", "w:pBdr"]
 RUN_KEEP_TAGS = {qn("w:rPr")}  # celelalte tag-uri facultative din w:r contează drept conținut
 
 CAPTION_RE = re.compile(r"^\s*(fig\.?|figura|tabelul|tabel)\s*[\d\-\.]*", re.IGNORECASE)
-CAPTION_FIG_RE = re.compile(r"^\s*(fig\.?|figura)\s*[\d\-\.]*", re.IGNORECASE)
-CAPTION_TAB_RE = re.compile(r"^\s*(tabelul|tabel)\s*[\d\-\.]*", re.IGNORECASE)
+# și în rusă (grupele rusofone): „Рисунок 1.1”, „Рис. 2”, „Таблица 3”
+CAPTION_FIG_RE = re.compile(r"^\s*(fig\.?|figura|рис\.|рисунок)\s*[\d\-\.]*", re.IGNORECASE)
+CAPTION_TAB_RE = re.compile(r"^\s*(tabelul|tabel|таблица)\s*[\d\-\.]*", re.IGNORECASE)
 LIST_STYLE_RE = re.compile(r"(?i)list")
 
 # Titluri: cuvinte-parazit interzise + numerotare + text de pe pagina de titlu

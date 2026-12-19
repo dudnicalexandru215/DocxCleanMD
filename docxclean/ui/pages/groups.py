@@ -16,11 +16,13 @@ from ...compare import compare_group, compare_versions
 from ...mistake_finder import check_file
 from ...readers import CHECK_EXTS
 from .. import theme
-from ..theme import C, PAD_PAGE, entry, label
+from ..theme import C, PAD_PAGE, entry, label, option_menu
 from ..widgets import card, empty_state, icon_button, page_title
 from .base import Page
 from .compare import matrix_grid
 from .documents import CHECK_STEPS, RISK, _archive
+
+LANG_NAMES_RO = {"ro": "română", "ru": "rusă"}
 
 
 def report_text(report) -> str:
@@ -95,7 +97,8 @@ class GroupsPage(Page):
             self.group, self.student = (groups[0] if groups else None), None
         self.clear(self.groups_col.list)
         for g in groups:
-            self._item(self.groups_col.list, g, g == self.group and not self.student,
+            text = g + ("  · RU" if G.group_lang(self.root, g) == "ru" else "")
+            self._item(self.groups_col.list, text, g == self.group and not self.student,
                        lambda g=g: self.pick(g, None), "group")
         self.clear(self.students_col.list)
         students = G.list_students(self.root, self.group) if self.group else []
@@ -178,6 +181,16 @@ class GroupsPage(Page):
                     "compare").pack(side="right", padx=(0, 6))
         label(box, self.fonts, f"{len(students)} studenți, {len(latest)} cu lucrări. Compararea "
               "ia ultima lucrare a fiecăruia.", kind="small").pack(fill="x")
+        lang_row = ctk.CTkFrame(box, fg_color="transparent")
+        lang_row.pack(fill="x", pady=(8, 0))
+        label(lang_row, self.fonts, "Limba lucrărilor", kind="strong").pack(side="left")
+        menu = option_menu(lang_row, self.fonts, list(G.GROUP_LANGS.values()), self.set_lang,
+                           width=140)
+        menu.set(G.GROUP_LANGS[G.group_lang(self.root, self.group)])
+        menu.pack(side="left", padx=(12, 0))
+        label(lang_row, self.fonts, "Dicționarul, diacriticele și părțile cerute (Introducere "
+              "sau Введение) urmează limba grupei.", kind="small", wraplength=380).pack(
+            side="left", padx=(12, 0))
         shares = self.matrix.get(self.group)
         if shares and len(latest) >= 2:
             names = sorted(latest)
@@ -203,6 +216,17 @@ class GroupsPage(Page):
                              text_color=C[color]).pack(side="left", padx=(0, 8))
             icon_button(row.right, self.fonts, "Deschide", lambda s=student: self.pick(self.group, s),
                         height=28).pack(side="left")
+
+    def set_lang(self, name):
+        lang = next(k for k, v in G.GROUP_LANGS.items() if v == name)
+        try:
+            G.set_group_lang(self.root, self.group, lang)
+        except OSError as e:
+            self.app.set_status(f"Nu pot salva limba grupei: {e}", kind="error")
+            return
+        self.app.set_status(f"Grupa {self.group}: lucrările se verifică în {LANG_NAMES_RO[lang]}.",
+                            kind="success")
+        self.refresh()
 
     def check_group(self):
         latest = G.latest_per_student(self.root, self.group)
@@ -314,13 +338,15 @@ class GroupsPage(Page):
         folder_of = {p: f for f, p in pairs}
         root = self.root
         spelling = self.settings.get("finder", "spelling")
+        # folderul studentului e <Grupe>/<grupa>/<student>: limba vine de la grupă
+        lang_of = {f: G.group_lang(root, os.path.basename(os.path.dirname(f))) for f in by_folder}
 
         def work(path, progress):
             progress("check")
             # arhiva fără dosarul studentului: versiunile lui de dinainte nu sunt copiere
             report = check_file(path, kinds=kinds, phrases=phrases,
                                 archive=lambda p: _archive(p, root, folder_of[p]),
-                                spelling=spelling)
+                                spelling=spelling, lang=lang_of[folder_of[path]])
             report["style"] = G.style_metrics(report_text(report))
             G.save_result(folder_of[path], path, report)
             return report

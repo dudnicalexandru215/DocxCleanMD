@@ -245,6 +245,7 @@ input:invalid:not(:placeholder-shown) { border-color: var(--danger); }
 .grid .field { margin: 8px 0; }
 .inline-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; margin-top: 12px; }
 .inline-form button { margin: 0; padding: 0 16px; width: auto; }
+.inline-form.three { grid-template-columns: 1fr auto auto; }
 #phrase-form { grid-template-columns: 1fr 1fr; }
 #phrase-form input { grid-column: 1 / -1; }
 

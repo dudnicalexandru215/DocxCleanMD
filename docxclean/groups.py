@@ -16,6 +16,8 @@ from .config import log
 from .readers import CHECK_EXTS
 
 CACHE = ".docxclean.json"
+GROUP_INFO = ".docxclean-group.json"   # în folderul grupei: limba (grupele rusofone)
+GROUP_LANGS = {"ro": "Română", "ru": "Русский"}
 STYLE_DIFF = 0.35          # cu cât se poate abate o lucrare de media studentului
 _SENT_RE = re.compile(r"[.!?…]+\s+")
 _WORD_RE = re.compile(r"\w+", re.UNICODE)
@@ -47,10 +49,30 @@ def list_groups(root: str) -> list:
     return _dirs(root)
 
 
-def create_group(root: str, name: str) -> str:
+def create_group(root: str, name: str, lang: str = "ro") -> str:
     path = os.path.join(root, safe_name(name))
     os.makedirs(path, exist_ok=True)
+    if lang != "ro":
+        set_group_lang(root, os.path.basename(path), lang)
     return path
+
+
+def group_lang(root: str, group: str) -> str:
+    """Limba grupei: „ro” sau „ru”; „ro” dacă nu s-a ales."""
+    try:
+        with open(os.path.join(root, group, GROUP_INFO), encoding="utf-8") as f:
+            lang = json.load(f).get("lang")
+    except (OSError, ValueError, AttributeError):
+        return "ro"
+    return lang if lang in GROUP_LANGS else "ro"
+
+
+def set_group_lang(root: str, group: str, lang: str):
+    if lang not in GROUP_LANGS:
+        raise ValueError(f"Limbă necunoscută: {lang}")
+    path = os.path.join(root, group, GROUP_INFO)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"lang": lang}, f)
 
 
 def list_students(root: str, group: str) -> list:

@@ -64,11 +64,20 @@ _TYPO_RULES = [
     (re.compile(r"[şţŞŢ]"), "literă cu sedilă (ş ţ); corect: ș ț cu virgulă"),
     (re.compile(r"(?<=\S) {2,}(?=\S)"), "spații duble"),
     (re.compile(r"(?<=\w) +[,.;:!?](?![.\d])"), "spațiu înainte de semnul de punctuație"),
-    (re.compile(r"(?<=[a-zăâîșț])[,;](?=[A-Za-zĂÂÎȘȚăâîșț])"), "lipsește spațiul după virgulă"),
     (re.compile(r"\b(\w{2,})\s+\1\b", re.IGNORECASE), "cuvânt repetat"),
-    (re.compile(r'"[^"\n]{1,200}"'), "ghilimele drepte; în română se scrie „…”"),
 ]
+_STRAIGHT_QUOTES_RE = re.compile(r'"[^"\n]{1,200}"')
+_STRAIGHT_QUOTES_MSG = {"ro": "ghilimele drepte; în română se scrie „…”",
+                        "ru": "ghilimele drepte; în rusă se scrie «…»"}
 _EM_DASH_RE = re.compile("\u2014")
+LANGS = ("ro", "ru")          # limba lucrării: din grupă sau, fără grupă, după alfabet
+_CYRILLIC_RE = re.compile(r"[а-яёА-ЯЁ]")
+_LATIN_RE = re.compile(r"[a-zăâîșțA-ZĂÂÎȘȚ]")
+# virgula lipită de cuvântul următor, cu literele limbii
+_COMMA_NO_SPACE = {
+    "ro": re.compile(r"(?<=[a-zăâîșț])[,;](?=[A-Za-zĂÂÎȘȚăâîșț])"),
+    "ru": re.compile(r"(?<=[а-яё])[,;](?=[а-яёА-ЯЁ])"),
+}
 # citatele: text între ghilimele („…”, "…", «…») de cel puțin QUOTE_MIN_WORDS cuvinte
 _QUOTE_RE = re.compile(r'„([^”\n]{20,})”|"([^"\n]{20,})"|«([^»\n]{20,})»')
 QUOTE_MIN_WORDS = 8
@@ -127,7 +136,13 @@ def _body_paragraphs(doc):
 # căutarea problemelor
 # ---------------------------------------------------------------------------
 
-def _text_marks(text: str, is_code: bool = False) -> list:
+def detect_lang(texts) -> str:
+    """„ru” dacă textul are mai multe litere chirilice decât latine, altfel „ro”."""
+    text = "\n".join(texts)
+    return "ru" if len(_CYRILLIC_RE.findall(text)) > len(_LATIN_RE.findall(text)) else "ro"
+
+
+def _text_marks(text: str, is_code: bool = False, lang: str = "ro") -> list:
     marks = []
 
     def add(m, kind, message):
@@ -155,11 +170,18 @@ def _text_marks(text: str, is_code: bool = False) -> list:
     for label, rx in AI_PHRASE_PATTERNS:
         for m in rx.finditer(text):
             add(m, "ai_style", f"formulă tipică textului generat: {label}")
-    for m in _EM_DASH_RE.finditer(text):
-        add(m, "ai_style", "linie lungă (—), frecventă în textul generat; în română se folosește „–”")
+    if lang == "ro":   # în rusă linia lungă (—) e semnul corect
+        for m in _EM_DASH_RE.finditer(text):
+            add(m, "ai_style", "linie lungă (—), frecventă în textul generat; în română se folosește „–”")
     for rx, message in _TYPO_RULES:
         for m in rx.finditer(text):
             add(m, "typo", message)
+    for m in _COMMA_NO_SPACE[lang].finditer(text):
+        add(m, "typo", "lipsește spațiul după virgulă")
+    for m in _STRAIGHT_QUOTES_RE.finditer(text):
+        add(m, "typo", _STRAIGHT_QUOTES_MSG[lang])
+    if lang != "ro":
+        return marks
     for m in _NO_DIACRITICS_RE.finditer(text):
         word = m.group(1)
         right = _NO_DIACRITICS[word.lower()]
@@ -314,12 +336,14 @@ def _layout(doc) -> list:
     return blocks
 
 
-def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True) -> dict:
+def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True,
+                  lang=None) -> dict:
     """Raportul Mistake-Finder pentru un document deschis. Documentul nu se schimbă.
     kinds: tipurile de semne căutate (din Setări, fila „Verificare”); implicit toate.
     fingerprint=False pentru documente făcute de noi din .pdf, .txt etc.: amprenta
     .docx-ului ar descrie conversia, nu lucrarea.
-    phrases: expresiile proprii [{"text", "kind"}] din pagina „Reguli”."""
+    phrases: expresiile proprii [{"text", "kind"}] din pagina „Reguli”.
+    lang: „ro” sau „ru” (limba grupei); None = după alfabetul textului."""
     wanted = set(KINDS) if kinds is None else set(kinds) & set(KINDS)
     paragraphs = []
     for index, (para, in_table) in enumerate(_body_paragraphs(doc)):
@@ -328,16 +352,18 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True
         paragraphs.append({"index": index, "para": para, "runs": runs, "text": text,
                            "level": heading_level(para) if text.strip() else 0,
                            "table": in_table, "code": _para_is_code(para)})
+    if lang not in LANGS:
+        lang = detect_lang(p["text"] for p in paragraphs)
     copies = _copy_marks(paragraphs)
     # ortografia face parte din „Greșeală de scriere”, dar se poate opri separat
-    # (lucrări în rusă sau engleză, unde dicționarul românesc ar marca tot)
-    speller = Checker() if spelling and "typo" in wanted else None
+    # (de exemplu pentru lucrări în engleză)
+    speller = Checker(lang) if spelling and "typo" in wanted else None
 
     number = 0
     counts = Counter()
     out = []
     for item in paragraphs:
-        marks = _text_marks(item["text"], item["code"]) + copies.get(item["index"], []) \
+        marks = _text_marks(item["text"], item["code"], lang) + copies.get(item["index"], []) \
             + _link_marks(doc, item["para"]._p, item["runs"])
         if not item["code"]:
             marks += _phrase_marks(item["text"], phrases)
@@ -359,6 +385,7 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True
         fp = {"verdict_code": "na", "verdict_ro": "se verifică doar la fișierele .docx"}
     return {
         "kinds": [k for k in KINDS if k in wanted],
+        "lang": lang,
         "paragraphs": out,
         "layout": _layout(doc),
         "counts": dict(counts),
@@ -367,7 +394,7 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True
         "verdict_ro": fp.get("verdict_ro", ""),
         "points": fp.get("effective_points", fp.get("overall_points", 0)),
         "words": scan.get("words", 0),
-        "notes": [i["message"] for i in check_compliance(doc)],
+        "notes": [i["message"] for i in check_compliance(doc, lang)],
         "teacher_notes": [],
     }
 
@@ -643,7 +670,7 @@ def _free_path(path: str) -> str:
 
 
 def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None, archive=None,
-               spelling=True) -> dict:
+               spelling=True, lang=None) -> dict:
     """Verifică un document și salvează <nume>_Verificare.html și .docx lângă
     el sau în out_dir (folderul pentru rezultate din Setări). archive(cale) dă
     comparația cu arhiva lucrărilor (archive.archive_summary), care intră în raport."""
@@ -651,7 +678,8 @@ def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None, archi
 
     doc = open_document(src_path, text_only=True)
     is_docx = os.path.splitext(src_path)[1].lower() == ".docx"
-    report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases, spelling=spelling)
+    report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases, spelling=spelling,
+                           lang=lang)
     report["archive"] = archive(src_path) if archive else None
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
