@@ -254,3 +254,39 @@ def test_phone_archive_reports_positions_in_the_archive(tmp_path):
     other = _doc(tmp_path / "b.docx", ["Cu totul alt subiect, alte fraze și alte idei aici scrise."])
     result = json.loads(compare_archive(json.dumps([work, other, same])))
     assert result["matches"] == [{"index": 1, "share": 100}]
+
+
+def test_archive_result_goes_into_the_html_report_and_docx_copy(tmp_path):
+    from docxclean.mistake_finder import check_file
+    work = _doc(tmp_path / "w.docx", [_SHARED])
+    summary = {"total": 100, "checked": 3,
+               "matches": [{"name": "Arhiva/2025_referat.docx", "share": 100}]}
+    report = check_file(work, out_dir=str(tmp_path / "out"), archive=lambda _p: summary)
+    with open(report["html_path"], encoding="utf-8") as f:
+        page = f.read()
+    assert "Arhiva lucrărilor" in page and "100%: Arhiva/2025_referat.docx" in page
+    texts = _texts(report["docx_path"])
+    assert "Arhiva lucrărilor" in texts
+    assert "100%: Arhiva/2025_referat.docx" in texts
+
+
+def test_phone_check_puts_the_archive_in_its_report(tmp_path):
+    import json
+
+    from docxclean.web_api import check
+    work = _doc(tmp_path / "w.docx", [_SHARED])
+    found = {"total": 40, "checked": 2, "matches": [{"name": "AA-01/Ana/eseu.docx", "share": 40}]}
+    result = json.loads(check(work, json.dumps({"archive": found})))
+    assert "40%: AA-01/Ana/eseu.docx" in result["html"]
+
+
+def test_spelling_setting_defaults_on_and_survives_reload():
+    import json
+
+    from docxclean.settings import Settings
+    s = Settings({}, persist=False)
+    assert s.get("finder", "spelling") is True
+    s.set("finder", "spelling", False)
+    again = Settings(json.loads(json.dumps(s.data)), persist=False)
+    assert again.get("finder", "spelling") is False
+    assert Settings({"finder": {"spelling": "da"}}, persist=False).get("finder", "spelling") is True

@@ -152,13 +152,13 @@ def start_check(app, paths=None):
     kinds = list(app.settings.get("finder", "kinds"))
     phrases = list(app.settings.get("rules", "phrases"))
     out_dir = app.settings.get("output", "folder")
+    spelling = app.settings.get("finder", "spelling")
     groups_root = app.settings.get("groups_dir") or groups.default_root()
 
     def work(path, progress):
         progress("check")
-        report = check_file(path, kinds=kinds, out_dir=out_dir, phrases=phrases)
-        report["archive"] = _archive(path, groups_root)
-        return report
+        return check_file(path, kinds=kinds, out_dir=out_dir, phrases=phrases,
+                          archive=lambda p: _archive(p, groups_root), spelling=spelling)
 
     title = "Verificare: " + (os.path.basename(paths[0]) if len(paths) == 1 else f"{len(paths)} documente")
     return app.enqueue("check", title, paths, work, CHECK_STEPS, lambda job: _finish_check(app, job))

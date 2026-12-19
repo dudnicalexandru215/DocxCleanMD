@@ -15,7 +15,14 @@ from .compare import render_group_html
 from .compare import compare_group as _compare_group
 from .config import TITLE_FIELDS, __version__, log
 from .groups import style_metrics, style_outliers
-from .mistake_finder import KINDS, annotate_docx, find_mistakes, render_html, verdict_line
+from .mistake_finder import (
+    KINDS,
+    _append_notes,
+    annotate_docx,
+    find_mistakes,
+    render_html,
+    verdict_line,
+)
 from .pipeline import PROGRESS_STEPS, process_document_with_stats
 from .profiles import BUILTIN_PROFILES, DEFAULT_PROFILE_ID, LIMITS, builtin_profile, \
     profile_from_dict
@@ -103,6 +110,17 @@ def scan(path: str) -> str:
     }, ensure_ascii=False)
 
 
+def _archive_option(found):
+    """Rezultatul arhivei calculat de pagină (compare_archive + numele din IndexedDB),
+    adus la forma din archive.archive_summary."""
+    if not isinstance(found, dict):
+        return None
+    matches = [{"name": str(m.get("name", "")), "share": int(m.get("share", 0))}
+               for m in found.get("matches") or [] if isinstance(m, dict)]
+    return {"total": int(found.get("total", 0)), "checked": int(found.get("checked", 0)),
+            "matches": matches}
+
+
 def check(path: str, options_json: str = "{}") -> str:
     """Mistake-Finder: raportul HTML (îl arată pagina) și copia .docx cu comentarii."""
     opts = json.loads(options_json or "{}")
@@ -111,10 +129,13 @@ def check(path: str, options_json: str = "{}") -> str:
     try:
         doc = open_document(path, text_only=True)
         is_docx = os.path.splitext(path)[1].lower() == ".docx"
-        report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases)
+        report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases,
+                               spelling=opts.get("spelling", True) is not False)
+        report["archive"] = _archive_option(opts.get("archive"))
         text = "\n".join(p.text for p in doc.paragraphs)
         page = render_html(report, os.path.basename(path))
         annotate_docx(doc, report)
+        _append_notes(doc, report)
         out = os.path.splitext(path)[0] + "_Verificare.docx"
         doc.save(out)
     except Exception as exc:

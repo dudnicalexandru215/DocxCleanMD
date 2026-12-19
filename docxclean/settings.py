@@ -49,7 +49,7 @@ DEFAULTS = {
               "header_text": ""},
     "output": {"folder": "", "suffix": DEFAULT_SUFFIX, "open_after": False},
     "title": {},
-    "finder": {"kinds": list(KINDS)},
+    "finder": {"kinds": list(KINDS), "spelling": True},
     "check_updates": True,
 }
 
@@ -133,6 +133,7 @@ def migrate(raw) -> dict:
         finder = data.get("finder") if isinstance(data.get("finder"), dict) else {}
         if isinstance(finder.get("kinds"), list):
             s["finder"]["kinds"] = [k for k in KINDS if k in finder["kinds"]]
+        s["finder"]["spelling"] = _bool(finder.get("spelling"), True)
 
     # profil șters sau necunoscut -> cel implicit
     s["profile"] = get_profile(s["profile"], s["custom_profiles"]).id

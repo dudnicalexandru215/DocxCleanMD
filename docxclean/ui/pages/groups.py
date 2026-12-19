@@ -11,7 +11,7 @@ from tkinter import filedialog
 import customtkinter as ctk
 
 from ... import groups as G
-from ...archive import HIGH_SHARE
+from ...archive import HIGH_SHARE, archive_dir
 from ...compare import compare_group, compare_versions
 from ...mistake_finder import check_file
 from ...readers import CHECK_EXTS
@@ -44,6 +44,8 @@ class GroupsPage(Page):
         icon_button(head, self.fonts, "Schimbă folderul", self.choose_root, "folder").pack(
             side="right")
         icon_button(head, self.fonts, "Deschide în Explorer", self.open_root, "open").pack(
+            side="right", padx=(0, 6))
+        icon_button(head, self.fonts, "Arhiva lucrărilor", self.open_archive, "history").pack(
             side="right", padx=(0, 6))
         self.groups_col = self._column(0, "Grupe", "Grupă nouă", self.add_group)
         self.students_col = self._column(1, "Studenți", "Student nou", self.add_student)
@@ -151,6 +153,16 @@ class GroupsPage(Page):
     def open_root(self):
         os.makedirs(self.root, exist_ok=True)
         self.app.open_path(self.root)
+
+    def open_archive(self):
+        """Folderul pentru lucrările din anii trecuți; fiecare verificare le compară."""
+        path = archive_dir(self.root)
+        created = not os.path.isdir(path)
+        os.makedirs(path, exist_ok=True)
+        if created:
+            self.app.set_status("Am creat folderul Arhiva: pune aici lucrările din anii trecuți, "
+                                "fiecare verificare le compară cu lucrarea nouă.", kind="success")
+        self.app.open_path(path)
 
     # ---- grupa
     def show_group(self):
@@ -301,13 +313,15 @@ class GroupsPage(Page):
         phrases = list(self.settings.get("rules", "phrases"))
         folder_of = {p: f for f, p in pairs}
         root = self.root
+        spelling = self.settings.get("finder", "spelling")
 
         def work(path, progress):
             progress("check")
-            report = check_file(path, kinds=kinds, phrases=phrases)
-            report["style"] = G.style_metrics(report_text(report))
             # arhiva fără dosarul studentului: versiunile lui de dinainte nu sunt copiere
-            report["archive"] = _archive(path, root, folder_of[path])
+            report = check_file(path, kinds=kinds, phrases=phrases,
+                                archive=lambda p: _archive(p, root, folder_of[p]),
+                                spelling=spelling)
+            report["style"] = G.style_metrics(report_text(report))
             G.save_result(folder_of[path], path, report)
             return report
 

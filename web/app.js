@@ -44,7 +44,7 @@ const HISTORY_KINDS = { clean: "Curățare", check: "Verificare", compare: "Comp
 const DEFAULTS = {
   style: "win11", theme: "light", accent: "stil",
   ai: true, deep: true, rm: true, toc: true, header: "",
-  profile: "ctf", custom: null, kinds: Object.keys(KIND_LABELS), phrases: [],
+  profile: "ctf", custom: null, kinds: Object.keys(KIND_LABELS), phrases: [], spelling: true,
 };
 const STYLES = ["win11", "win10", "win7", "xp"];
 const ACCENTS = ["stil", "verde", "albastru", "turcoaz", "grafit"];
@@ -457,7 +457,8 @@ function updateSummary() {
   }
 }
 
-const checkOptions = () => ({ kinds: settings.kinds, phrases: settings.phrases });
+const checkOptions = () => ({ kinds: settings.kinds, phrases: settings.phrases,
+  spelling: settings.spelling !== false });
 
 // --- Curățare ---
 function cleanOptions() {
@@ -1021,11 +1022,12 @@ async function checkStudent() {
   for (const doc of docs) {
     $("student-note").textContent = `Verific ${doc.name} (${done + 1} din ${docs.length})...`;
     try {
-      const { result: r } = await request("check", { file: docFile(doc), options: checkOptions() });
-      doc.result = { verdict_code: r.verdict_code, verdict: r.verdict, total: r.total, html: r.html,
-        style: r.style, out_name: r.out_name };
       // arhiva fără dosarul studentului: versiunile lui de dinainte nu sunt copiere
-      doc.result.archive = await archiveFor(docFile(doc), doc.studentId);
+      const found = await archiveFor(docFile(doc), doc.studentId);
+      const { result: r } = await request("check", { file: docFile(doc),
+        options: { ...checkOptions(), archive: found } });
+      doc.result = { verdict_code: r.verdict_code, verdict: r.verdict, total: r.total, html: r.html,
+        style: r.style, out_name: r.out_name, archive: found };
       await dbPut("docs", doc);
       done += 1;
     } catch (err) {
@@ -1169,6 +1171,17 @@ function renderRules() {
     row.append(input, label);
     box.append(row);
   }
+  // ortografia face parte din „Greșeală de scriere”; pentru lucrări în rusă sau engleză se oprește
+  const spell = el("label", undefined, "check");
+  const spellInput = el("input");
+  spellInput.type = "checkbox";
+  spellInput.checked = settings.spelling !== false;
+  spellInput.addEventListener("change", () => {
+    settings.spelling = spellInput.checked;
+    saveSettings();
+  });
+  spell.append(spellInput, "Ortografia (dicționarul românesc)");
+  box.append(spell);
   const select = $("phrase-kind");
   if (!select.options.length) {
     for (const [key, label] of Object.entries(KIND_LABELS)) select.append(new Option(label, key));

@@ -33,6 +33,14 @@ class RulesPage(Page):
                 box.select()
             box.pack()
             self.boxes[kind] = box
+        row = card(self.frame, self.fonts, "Ortografia (dicționarul românesc)",
+                   "Parte din „Greșeală de scriere”. Oprește-o pentru lucrări în rusă sau engleză.")
+        self.spelling = ctk.CTkSwitch(row.right, text="", onvalue=1, offvalue=0, width=44,
+                                      progress_color=C["accent"], fg_color=C["border_ctrl"],
+                                      button_color=C["surface"], command=self.save_spelling)
+        if self.settings.get("finder", "spelling"):
+            self.spelling.select()
+        self.spelling.pack()
         self.kinds_error = ctk.CTkLabel(self.frame, text="", font=self.fonts.small,
                                         text_color=C["danger"], anchor="w")
         self.kinds_error.pack(fill="x", padx=PAD_PAGE)
@@ -95,6 +103,10 @@ class RulesPage(Page):
     def remove(self, text):
         self.settings.set("rules", "phrases", [p for p in self.phrases if p["text"] != text])
         self.refresh()
+        self.app.refresh_pages("check")
+
+    def save_spelling(self):
+        self.settings.set("finder", "spelling", bool(self.spelling.get()))
         self.app.refresh_pages("check")
 
     def save_kinds(self):

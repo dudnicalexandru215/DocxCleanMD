@@ -314,7 +314,7 @@ def _layout(doc) -> list:
     return blocks
 
 
-def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None) -> dict:
+def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True) -> dict:
     """Raportul Mistake-Finder pentru un document deschis. Documentul nu se schimbă.
     kinds: tipurile de semne căutate (din Setări, fila „Verificare”); implicit toate.
     fingerprint=False pentru documente făcute de noi din .pdf, .txt etc.: amprenta
@@ -329,7 +329,9 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None) -> dict:
                            "level": heading_level(para) if text.strip() else 0,
                            "table": in_table, "code": _para_is_code(para)})
     copies = _copy_marks(paragraphs)
-    speller = Checker() if "typo" in wanted else None
+    # ortografia face parte din „Greșeală de scriere”, dar se poate opri separat
+    # (lucrări în rusă sau engleză, unde dicționarul românesc ar marca tot)
+    speller = Checker() if spelling and "typo" in wanted else None
 
     number = 0
     counts = Counter()
@@ -500,6 +502,25 @@ def _render_page(report: dict) -> str:
     return "\n".join(out)
 
 
+def _archive_lines(report: dict) -> list:
+    """Rândurile despre arhivă (archive.py); importul e aici, pentru că archive
+    folosește compare, iar compare folosește modulul acesta."""
+    if not report.get("archive"):
+        return []
+    from .archive import summary_lines
+    return summary_lines(report["archive"])
+
+
+def _append_notes(doc, report: dict):
+    """La finalul copiei .docx: arhiva și observațiile profesorului, dacă sunt."""
+    for title, lines in (("Arhiva lucrărilor", _archive_lines(report)),
+                         ("Observațiile profesorului", report.get("teacher_notes") or [])):
+        if lines:
+            doc.add_paragraph(title).runs[0].bold = True
+            for line in lines:
+                doc.add_paragraph(line)
+
+
 def render_html(report: dict, title: str) -> str:
     counts = report["counts"]
     legend = "".join(
@@ -519,6 +540,8 @@ def render_html(report: dict, title: str) -> str:
     notes = "".join(f"<li>{html.escape(n)}</li>" for n in report["notes"])
     teacher = "".join(f"<li>{html.escape(n)}</li>" for n in report.get("teacher_notes", []))
     teacher = f"<h2>Observațiile profesorului</h2><ul>{teacher}</ul>" if teacher else ""
+    found = "".join(f"<li>{html.escape(line)}</li>" for line in _archive_lines(report))
+    found = f"<h2>Arhiva lucrărilor</h2><ul>{found}</ul>" if found else ""
     return f"""<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -543,6 +566,7 @@ def render_html(report: dict, title: str) -> str:
   <ol>{"".join(items) or "<li>Nicio problemă găsită în text.</li>"}</ol>
   <h2>Structura lucrării</h2>
   <ul>{notes or "<li>Nicio problemă de structură.</li>"}</ul>
+  {found}
   {teacher}
 </section>
 </body>
@@ -618,14 +642,17 @@ def _free_path(path: str) -> str:
     raise PermissionError(f"Nu pot salva {path}: fișierul este deschis în alt program.")
 
 
-def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None) -> dict:
+def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None, archive=None,
+               spelling=True) -> dict:
     """Verifică un document și salvează <nume>_Verificare.html și .docx lângă
-    el sau în out_dir (folderul pentru rezultate din Setări)."""
+    el sau în out_dir (folderul pentru rezultate din Setări). archive(cale) dă
+    comparația cu arhiva lucrărilor (archive.archive_summary), care intră în raport."""
     from .readers import open_document
 
     doc = open_document(src_path, text_only=True)
     is_docx = os.path.splitext(src_path)[1].lower() == ".docx"
-    report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases)
+    report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases, spelling=spelling)
+    report["archive"] = archive(src_path) if archive else None
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
         base = os.path.join(out_dir, os.path.splitext(os.path.basename(src_path))[0])
@@ -636,6 +663,7 @@ def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None) -> di
     with open(html_path, "w", encoding="utf-8") as f:
         f.write(render_html(report, title))
     annotate_docx(doc, report)
+    _append_notes(doc, report)
     docx_path = _free_path(base + "_Verificare.docx")
     doc.save(docx_path)
     report["html_path"], report["docx_path"] = html_path, docx_path
@@ -654,11 +682,7 @@ def rewrite_outputs(report: dict) -> dict:
         f.write(render_html(report, os.path.basename(src)))
     doc = open_document(src, text_only=True)
     annotate_docx(doc, report)
-    notes = report.get("teacher_notes") or []
-    if notes:
-        doc.add_paragraph("Observațiile profesorului").runs[0].bold = True
-        for note in notes:
-            doc.add_paragraph(note)
+    _append_notes(doc, report)
     doc.save(report["docx_path"])
     return report
 

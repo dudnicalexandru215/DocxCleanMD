@@ -119,3 +119,17 @@ def test_spelling_does_not_mark_a_word_twice():
     spans = [(m["start"], m["end"]) for m in marks]
     assert len(spans) == len(set(spans))
     assert any("fără diacritice" in m["message"] for m in marks)
+
+
+def test_spelling_can_be_turned_off_without_turning_off_typos():
+    from docx import Document
+
+    from docxclean.mistake_finder import find_mistakes
+    doc = Document()
+    doc.add_paragraph("Un exmplu scris fara diacritice.")
+    on = find_mistakes(doc, kinds=["typo"], fingerprint=False)["paragraphs"][0]["marks"]
+    off = find_mistakes(doc, kinds=["typo"], fingerprint=False,
+                        spelling=False)["paragraphs"][0]["marks"]
+    assert any("exmplu" in m["message"] for m in on)
+    assert not any("dicționar" in m["message"] for m in off)
+    assert any("fără diacritice" in m["message"] for m in off)
