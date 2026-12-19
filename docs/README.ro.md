@@ -69,7 +69,7 @@ build.bat
 
 produce `dist\DocxCleanMD.exe` și, dacă Inno Setup 6/7 e instalat,
 instalatorul `Output\Setup_DocxCleanMD_<versiune>.exe` (versiunea se ia din
-`docxclean\config.py`). Instalatorul pune programul pentru utilizatorul
+`docxclean\core\config.py`). Instalatorul pune programul pentru utilizatorul
 curent, fără drepturi de administrator, și poate adăuga comanda „Curata cu
 DocxClean MD” în meniul clic dreapta pe fișierele .docx. CI-ul construiește
 același instalator la fiecare push (artefactul `DocxCleanMD-setup` din
@@ -367,40 +367,61 @@ este `docxclean_settings.example.json`.
 
 ## Structura proiectului
 
+Codul e împărțit pe ce face, iar dependențele merg într-o singură direcție:
+`core` nu știe de nimeni; `clean`, `check` și `compare` folosesc doar `core`
+(și `check` lista din `clean/compliance.py`); `workspace` stă peste ele;
+interfața de PC (`ui`) și telefonul (`web_api.py`) le apelează pe toate.
+Telefonul încarcă aceleași module Python, fără `ui`.
+
 ```
 main.py                         punctul de intrare (pornește interfața)
-docxclean\config.py             constante, preseturi de margini, setări JSON, jurnal
-docxclean\xml_utils.py          utilitare OOXML: rPr/pPr, metadate, stiluri, watermark-uri
-docxclean\text_clean.py         curățarea textului: invizibile Unicode, markdown, ghilimele
-docxclean\ai_traces.py          scanarea urmelor AI și pașii curățării profunde
-docxclean\ai_clean.py           pasul 1: curățare AI slop și XML
-docxclean\rm_standard.py        pasul 2: standardul academic RM
-docxclean\title_page.py         generatorul foii de titlu
-docxclean\pipeline.py           procesarea unui fișier, salvarea *_Curat.docx
-docxclean\gui.py                punctul de intrare: argumente (--clean, --check, --title, --tray, --mini)
-docxclean\ui\theme.py           stilurile Windows 11/10/7/XP, culori, fonturi, butoane
-docxclean\ui\icons.py           iconițele Fluent (assets\icons, licență MIT)
-docxclean\ui\widgets.py         piesele comune ale paginilor, notificarea din colț
-docxclean\ui\main_window.py     fereastra: navigarea, coada de lucru, bara de stare
-docxclean\ui\pages\             paginile (Acasă, Curățare, Verificare, Comparare, Grupe,
+docxclean\core\                 citirea documentelor și utilitarele comune
+  config.py                     constante, preseturi de margini, setări JSON, jurnal
+  formats.py                    .odt/.odp, .html, .epub, .ipynb, .tex, cod sursă și .zip
+  homoglyphs.py                 litere latine și chirilice amestecate
+  ocr.py                        scanări și poze prin Tesseract
+  paragraphs.py                 titluri, cod și bibliografie: citirea comună a paragrafelor
+  profiles.py                   profilurile de formatare (font, mărimi, margini)
+  readers.py                    citirea .txt/.md/.pdf/.pptx și conversia .doc/.odt/.rtf/.ppt
+  text_clean.py                 curățarea textului: invizibile Unicode, markdown, ghilimele
+  xml_utils.py                  utilitare OOXML: rPr/pPr, metadate, stiluri, watermark-uri
+docxclean\clean\                curățarea
+  ai_clean.py                   pasul 1: curățare AI slop și XML
+  batch.py                      procesarea mai multor documente, comună modurilor
+  pipeline.py                   procesarea unui fișier, salvarea *_Curat.docx
+  rm_standard.py                pasul 2: standardul academic RM
+  title_page.py                 generatorul foii de titlu
+docxclean\check\                verificarea
+  ai_traces.py                  scanarea urmelor AI și pașii curățării profunde
+  file_info.py                  autorul, datele și timpul de editare din .docx
+  finder.py                     Mistake-Finder: căutarea locurilor marcate
+  report.py                     Mistake-Finder: raportul HTML și copia .docx cu comentarii
+  spelling.py                   ortografia (Hunspell în Python, dicționare ro și ru)
+  web_check.py                  fraze căutate pe Wikipedia, linkuri Google
+docxclean\compare\              compararea
+  archive.py                    compararea cu lucrările din anii trecuți
+  review.py                     „Înainte și după”: schimbările curățării, respinse la cerere
+  similarity.py                 compararea lucrărilor grupei și a două versiuni
+docxclean\workspace\            grupe, setări, activitate
+  groups.py                     grupe și studenți: un folder pentru fiecare student
+  history.py                    istoricul rulărilor (pagina Activitate)
+  settings.py                   settings.json cu versiune și migrarea setărilor vechi
+docxclean\                      aplicația
+  gui.py                        punctul de intrare: argumente (--clean, --check, --title, --tray, --mini)
+  integration.py                meniul din Explorer, „Deschide cu”, pornirea cu Windows
+  single_instance.py            a doua pornire trimite fișierele programului deschis
+docxclean\ui\                   interfața de PC (customtkinter)
+  dialogs.py                    raportul scanării AI
+  icons.py                      iconițele Fluent (assets\icons, licență MIT)
+  main_window.py                fereastra: navigarea, coada de lucru, bara de stare
+  mini.py                       fereastra mini și folderul urmărit
+  settings_window.py            formularele din Setări (curățare, formatare, fișiere...)
+  theme.py                      stilurile Windows 11/10/7/XP, culori, fonturi, butoane
+  tray.py                       iconița de lângă ceas (Shell_NotifyIcon, fără pachete)
+  widgets.py                    piesele comune ale paginilor, notificarea din colț
+  pages\                        paginile (Acasă, Curățare, Verificare, Comparare, Grupe,
                                 Foaia de titlu, Reguli, Activitate, Setări, vizualizator,
                                 Înainte și după, prima pornire)
-docxclean\ui\settings_window.py formularele din Setări (curățare, formatare, fișiere...)
-docxclean\ui\dialogs.py         raportul scanării AI
-docxclean\ui\mini.py            fereastra mini și folderul urmărit
-docxclean\ui\tray.py            iconița de lângă ceas (Shell_NotifyIcon, fără pachete)
-docxclean\single_instance.py    a doua pornire trimite fișierele programului deschis
-docxclean\integration.py        meniul din Explorer, „Deschide cu”, pornirea cu Windows
-docxclean\history.py            istoricul rulărilor (pagina Activitate)
-docxclean\review.py             „Înainte și după”: schimbările curățării, respinse la cerere
-docxclean\groups.py             grupe și studenți: un folder pentru fiecare student
-docxclean\settings.py           settings.json cu versiune și migrarea setărilor vechi
-docxclean\profiles.py           profilurile de formatare (font, mărimi, margini)
-docxclean\readers.py            citirea .txt/.md/.pdf/.pptx și conversia .doc/.odt/.rtf/.ppt
-docxclean\formats.py            .odt/.odp, .html, .epub, .ipynb, .tex, cod sursă și .zip
-docxclean\ocr.py                scanări și poze prin Tesseract
-docxclean\compare.py            compararea lucrărilor grupei și a două versiuni
-docxclean\batch.py              procesarea mai multor documente, comună modurilor
 assets\fonts\                   IBM Plex Sans (licență OFL) pentru interfață
 pyproject.toml                  configurare ruff și pytest
 build.bat                       build PyInstaller (onefile)

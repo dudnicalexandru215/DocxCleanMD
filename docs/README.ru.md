@@ -59,7 +59,7 @@ build.bat
 
 даёт `dist\DocxCleanMD.exe` и, если установлен Inno Setup 6/7,
 установщик `Output\Setup_DocxCleanMD_<версия>.exe` (версия берётся из
-`docxclean\config.py`). Установщик ставит программу для текущего
+`docxclean\core\config.py`). Установщик ставит программу для текущего
 пользователя без прав администратора и может добавить пункт «Curata cu
 DocxClean MD» в меню правой кнопки на файлах .docx. CI собирает тот же
 установщик при каждом push (артефакт `DocxCleanMD-setup` на странице
@@ -347,40 +347,61 @@ General (обновления, экспорт/импорт, сброс). Изм�
 
 ## Структура проекта
 
+Код разделён по задачам, зависимости идут в одну сторону: `core` ни от кого
+не зависит; `clean`, `check` и `compare` используют только `core` (и `check`
+список из `clean/compliance.py`); `workspace` стоит над ними; интерфейс ПК
+(`ui`) и телефон (`web_api.py`) вызывают их все. Телефон загружает те же
+модули Python, без `ui`.
+
 ```
 main.py                         точка входа (запускает интерфейс)
-docxclean\config.py             константы, пресеты полей, настройки JSON, журнал
-docxclean\xml_utils.py          утилиты OOXML: rPr/pPr, метаданные, стили, водяные знаки
-docxclean\text_clean.py         чистка текста: невидимые Unicode, markdown, кавычки
-docxclean\ai_traces.py          сканирование следов ИИ и шаги глубокой чистки
-docxclean\ai_clean.py           шаг 1: чистка AI slop и XML
-docxclean\rm_standard.py        шаг 2: академический стандарт РМ
-docxclean\title_page.py         генератор титульного листа
-docxclean\pipeline.py           обработка файла, сохранение *_Curat.docx
-docxclean\gui.py                точка входа: аргументы (--clean, --check, --title, --tray, --mini)
-docxclean\ui\theme.py           стили Windows 11/10/7/XP, цвета, шрифты, кнопки
-docxclean\ui\icons.py           иконки Fluent (assets\icons, лицензия MIT)
-docxclean\ui\widgets.py         общие элементы страниц, уведомление в углу экрана
-docxclean\ui\main_window.py     окно: навигация, очередь задач, строка состояния
-docxclean\ui\pages\             страницы (Acasă, Curățare, Verificare, Comparare, Grupe,
+docxclean\core\                 чтение документов и общие утилиты
+  config.py                     константы, пресеты полей, настройки JSON, журнал
+  formats.py                    .odt/.odp, .html, .epub, .ipynb, .tex, исходный код и .zip
+  homoglyphs.py                 смешанные латинские и кириллические буквы
+  ocr.py                        сканы и картинки через Tesseract
+  paragraphs.py                 заголовки, код и список литературы: общее чтение абзацев
+  profiles.py                   профили оформления (шрифт, размеры, поля)
+  readers.py                    чтение .txt/.md/.pdf/.pptx и конвертация .doc/.odt/.rtf/.ppt
+  text_clean.py                 чистка текста: невидимые Unicode, markdown, кавычки
+  xml_utils.py                  утилиты OOXML: rPr/pPr, метаданные, стили, водяные знаки
+docxclean\clean\                очистка
+  ai_clean.py                   шаг 1: чистка AI slop и XML
+  batch.py                      обработка нескольких документов, общая для режимов
+  pipeline.py                   обработка файла, сохранение *_Curat.docx
+  rm_standard.py                шаг 2: академический стандарт РМ
+  title_page.py                 генератор титульного листа
+docxclean\check\                проверка
+  ai_traces.py                  сканирование следов ИИ и шаги глубокой чистки
+  file_info.py                  автор, даты и время редактирования из .docx
+  finder.py                     Mistake-Finder: поиск отметок
+  report.py                     Mistake-Finder: HTML-отчёт и копия .docx с комментариями
+  spelling.py                   орфография (Hunspell на Python, словари ro и ru)
+  web_check.py                  фразы для поиска в Википедии, ссылки Google
+docxclean\compare\              сравнение
+  archive.py                    сравнение с работами прошлых лет
+  review.py                     «до и после»: изменения очистки, отклоняемые по одному
+  similarity.py                 сравнение работ группы и двух версий
+docxclean\workspace\            группы, настройки, активность
+  groups.py                     группы и студенты: у каждого студента своя папка
+  history.py                    история запусков (страница Activitate)
+  settings.py                   settings.json с версией и миграцией старых настроек
+docxclean\                      приложение
+  gui.py                        точка входа: аргументы (--clean, --check, --title, --tray, --mini)
+  integration.py                меню Проводника, «Открыть с помощью», автозапуск
+  single_instance.py            второй запуск передаёт файлы уже открытой программе
+docxclean\ui\                   интерфейс ПК (customtkinter)
+  dialogs.py                    отчёт сканирования ИИ
+  icons.py                      иконки Fluent (assets\icons, лицензия MIT)
+  main_window.py                окно: навигация, очередь задач, строка состояния
+  mini.py                       мини-окно и папка под наблюдением
+  settings_window.py            формы «Setări» (очистка, оформление, файлы...)
+  theme.py                      стили Windows 11/10/7/XP, цвета, шрифты, кнопки
+  tray.py                       иконка у часов (Shell_NotifyIcon, без пакетов)
+  widgets.py                    общие элементы страниц, уведомление в углу экрана
+  pages\                        страницы (Acasă, Curățare, Verificare, Comparare, Grupe,
                                 Foaia de titlu, Reguli, Activitate, Setări, просмотр отчёта,
                                 «до и после», первый запуск)
-docxclean\ui\settings_window.py формы «Setări» (очистка, оформление, файлы...)
-docxclean\ui\dialogs.py         отчёт сканирования ИИ
-docxclean\ui\mini.py            мини-окно и папка под наблюдением
-docxclean\ui\tray.py            иконка у часов (Shell_NotifyIcon, без пакетов)
-docxclean\single_instance.py    второй запуск передаёт файлы уже открытой программе
-docxclean\integration.py        меню Проводника, «Открыть с помощью», автозапуск
-docxclean\history.py            история запусков (страница Activitate)
-docxclean\review.py             «до и после»: изменения очистки, отклоняемые по одному
-docxclean\groups.py             группы и студенты: у каждого студента своя папка
-docxclean\settings.py           settings.json с версией и миграцией старых настроек
-docxclean\profiles.py           профили оформления (шрифт, размеры, поля)
-docxclean\readers.py            чтение .txt/.md/.pdf/.pptx и конвертация .doc/.odt/.rtf/.ppt
-docxclean\formats.py            .odt/.odp, .html, .epub, .ipynb, .tex, исходный код и .zip
-docxclean\ocr.py                сканы и картинки через Tesseract
-docxclean\compare.py            сравнение работ группы и двух версий
-docxclean\batch.py              обработка нескольких документов, общая для режимов
 assets\fonts\                   IBM Plex Sans (лицензия OFL) для интерфейса
 pyproject.toml                  настройки ruff и pytest
 build.bat                       сборка PyInstaller (onefile)
