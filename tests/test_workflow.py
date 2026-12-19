@@ -398,3 +398,75 @@ def test_own_words_survive_a_settings_reload():
     s.set("rules", "words", ["Hanganu", "zorbix"], save=False)
     again = Settings(json.loads(json.dumps(s.data)), persist=False)
     assert again.get("rules", "words") == ["Hanganu", "zorbix"]
+
+
+def test_file_properties_show_an_author_that_is_not_the_student(tmp_path):
+    from docx import Document
+
+    from docxclean.file_info import same_person
+    from docxclean.mistake_finder import check_file
+    assert same_person("Hanganu S.", "Sergiu Hanganu") and not same_person("Ion Rusu", "Ana Lungu")
+    path = tmp_path / "w.docx"
+    doc = Document()
+    doc.core_properties.author = "Ion Rusu"
+    doc.add_paragraph("Un text scurt.")
+    doc.save(path)
+    report = check_file(str(path), kinds=["typo"], spelling=False, student="Ana Lungu")
+    assert any("Ion Rusu" in w and "Ana Lungu" in w for w in report["file_warnings"])
+    with open(report["html_path"], encoding="utf-8") as f:
+        assert "Proprietățile fișierului" in f.read()
+    same = check_file(str(path), kinds=["typo"], spelling=False, student="Ion Rusu")
+    assert not any("nu seamănă" in w for w in same["file_warnings"])
+
+
+def test_short_text_gets_a_note_and_is_counted_before_checking(tmp_path):
+    from docxclean.mistake_finder import check_file
+    from docxclean.readers import count_words
+    path = _doc(tmp_path / "w.docx", ["Doar câteva cuvinte aici."])
+    assert count_words(path) == 4
+    report = check_file(path, kinds=["typo"], spelling=False, min_words=300)
+    assert report["short"] and report["notes"][0].startswith("Text scurt: 4 cuvinte")
+    assert not check_file(path, kinds=["typo"], spelling=False, min_words=0)["short"]
+
+
+def test_themes_keep_each_students_works_apart(tmp_path):
+    import pytest
+
+    from docxclean import archive
+    root = str(tmp_path / "Grupe")
+    for name in ("Ana", "Ion"):
+        groups.create_student(root, "TI-2241", name)
+    assert groups.add_theme(root, "TI-2241", "Laborator 1") == "Laborator 1"
+    with pytest.raises(ValueError):
+        groups.add_theme(root, "TI-2241", "laborator 1")
+    ana_lab = groups.theme_dir(root, "TI-2241", "Ana", "Laborator 1")
+    old = _doc(os.path.join(groups.student_dir(root, "TI-2241", "Ana"), "eseu.docx"), [_SHARED])
+    lab = _doc(os.path.join(ana_lab, "lab.docx"), [_SHARED])
+    ion = _doc(os.path.join(groups.student_dir(root, "TI-2241", "Ion"), "eseu.docx"), [_SHARED])
+    assert groups.student_documents(root, "TI-2241", "Ana") == {"": [old], "Laborator 1": [lab]}
+    assert groups.latest_per_student(root, "TI-2241", "Laborator 1") == {"Ana": lab}
+    assert set(groups.latest_per_student(root, "TI-2241", "")) == {"Ana", "Ion"}
+    # arhiva sare peste tot dosarul Anei, cu temele lui, dar vede lucrarea lui Ion
+    paths = archive.archive_paths(root, groups.student_dir(root, "TI-2241", "Ana"))
+    assert paths == [ion]
+    with pytest.raises(ValueError):
+        groups.remove_theme(root, "TI-2241", "Laborator 1")   # are lucrări
+    os.remove(lab)
+    groups.remove_theme(root, "TI-2241", "Laborator 1")
+    assert groups.list_themes(root, "TI-2241") == []
+
+
+def test_phone_check_reports_file_warnings_and_counts_words(tmp_path):
+    import json
+
+    from docx import Document
+
+    from docxclean.web_api import check, word_count
+    path = tmp_path / "w.docx"
+    doc = Document()
+    doc.core_properties.author = "Ion Rusu"
+    doc.add_paragraph("Un text scurt despre rețele.")
+    doc.save(path)
+    assert json.loads(word_count(str(path))) == {"words": 5}
+    result = json.loads(check(str(path), json.dumps({"student": "Ana Lungu", "min_words": 300})))
+    assert result["short"] is True and any("Ion Rusu" in w for w in result["file_warnings"])

@@ -163,6 +163,17 @@ la Verificare și la Comparare.
    internet, de aceea opțiunea e oprită la instalare. Google nu are un API
    gratuit, așa că acolo căutarea o face profesorul, cu un clic.
    **Raportul** are data, versiunea programului și setările folosite.
+   **Teme:** fiecare grupă are lista ei de teme (de exemplu „Laborator 1”), iar
+   fiecare student are câte un subfolder pentru fiecare temă. Pe pagina grupei
+   alegi tema: verificarea și matricea iau ultima lucrare a fiecărui student la
+   tema aceea, iar cine n-a predat apare „nepredată”.
+   **Proprietățile fișierului:** raportul arată autorul din proprietățile .docx,
+   minutele de editare și reviziile, și spune când autorul nu seamănă cu numele
+   studentului, când fișierul a fost editat sub 10 minute sau are o singură
+   salvare. Sunt semne de verificat, nu dovezi.
+   **Text prea scurt:** sub 300 de cuvinte (se schimbă în Reguli, 0 oprește)
+   programul întreabă înainte de verificare, iar raportul spune că semnele sunt
+   mai puțin sigure.
    **Ortografia:** „Greșeală de scriere” marchează și cuvintele care nu sunt în
    dicționarul românesc Rospell (cel din LibreOffice), cu o sugestie. Numele
    proprii, abrevierile și adresele web se sar. Termenii IT în engleză

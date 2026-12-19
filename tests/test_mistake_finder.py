@@ -59,7 +59,7 @@ def test_annotated_copy_keeps_text_and_has_one_comment_per_mark(tmp_path):
     out = Document(report["docx_path"])
     texts = [p.text for p in out.paragraphs]
     assert texts[:len(before)] == before                 # textul lucrării neschimbat
-    assert len(texts) == len(before) + 1 and texts[-1].startswith("Verificat pe ")
+    assert texts[len(before)].startswith("Verificat pe ")   # apoi notele: proprietăți, arhivă
     assert len(list(out.comments)) == report["total"]
     assert os.path.isfile(report["html_path"])
     assert Document(str(src)).paragraphs[0].text == before[0]   # originalul neatins

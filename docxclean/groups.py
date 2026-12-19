@@ -1,8 +1,11 @@
-"""Grupe și studenți: fiecare student are folderul lui cu toate lucrările.
+"""Grupe, teme și studenți: fiecare student are folderul lui cu toate lucrările.
 
 Structura e un folder obișnuit, ca să se poată deschide și din Explorer:
-    <Grupe>/<grupa>/<student>/<lucrări>
-Rezultatele verificării stau în <student>/.docxclean.json, pe nume de fișier,
+    <Grupe>/<grupa>/<student>/<lucrări fără temă>
+    <Grupe>/<grupa>/<student>/<tema>/<lucrări la tema aceasta>
+Temele se aleg la nivel de grupă (lista din .docxclean-group.json), iar fiecare
+student are pentru ele subfoldere. Rezultatele verificării stau în .docxclean.json
+din folderul lucrării (al studentului sau al temei), pe nume de fișier,
 împreună cu data modificării: dacă fișierul se schimbă, rezultatul nu mai contează.
 """
 
@@ -65,7 +68,8 @@ def create_group(root: str, name: str, lang: str = "ro") -> str:
 
 
 def group_info(root: str, group: str) -> dict:
-    """{"lang": "ro" | "ru", "archived": bool}; valorile implicite dacă fișierul lipsește."""
+    """{"lang": "ro" | "ru", "archived": bool, "themes": [nume]}; valorile implicite
+    dacă fișierul lipsește."""
     try:
         with open(os.path.join(root, group, GROUP_INFO), encoding="utf-8") as f:
             data = json.load(f)
@@ -73,8 +77,10 @@ def group_info(root: str, group: str) -> dict:
         data = {}
     if not isinstance(data, dict):
         data = {}
+    themes = data.get("themes") if isinstance(data.get("themes"), list) else []
     return {"lang": data.get("lang") if data.get("lang") in GROUP_LANGS else "ro",
-            "archived": data.get("archived") is True}
+            "archived": data.get("archived") is True,
+            "themes": [t for t in themes if isinstance(t, str) and t and not _BAD_NAME.search(t)]}
 
 
 def _set_group_info(root: str, group: str, **changes):
@@ -99,6 +105,45 @@ def set_archived(root: str, group: str, archived: bool):
     _set_group_info(root, group, archived=bool(archived))
 
 
+def list_themes(root: str, group: str) -> list:
+    """Temele grupei, în ordinea în care s-au adăugat."""
+    return group_info(root, group)["themes"]
+
+
+def add_theme(root: str, group: str, name: str) -> str:
+    name = safe_name(name)
+    themes = list_themes(root, group)
+    if name.lower() in (t.lower() for t in themes):
+        raise ValueError(f"Tema „{name}” există deja.")
+    _set_group_info(root, group, themes=themes + [name])
+    for student in list_students(root, group):   # folderul se vede și în Explorer
+        os.makedirs(theme_dir(root, group, student, name), exist_ok=True)
+    return name
+
+
+def remove_theme(root: str, group: str, name: str):
+    """Scoate tema din listă doar dacă niciun student nu are lucrări la ea:
+    altfel lucrările ar rămâne într-un folder pe care programul nu-l mai arată."""
+    if any(documents(theme_dir(root, group, s, name)) for s in list_students(root, group)):
+        raise ValueError(f"Tema „{name}” are lucrări: mută-le sau șterge-le întâi.")
+    _set_group_info(root, group, themes=[t for t in list_themes(root, group) if t != name])
+
+
+def theme_dir(root: str, group: str, student: str, theme: str = "") -> str:
+    """Folderul lucrărilor studentului la o temă; tema „” = lucrările fără temă."""
+    folder = student_dir(root, group, student)
+    return os.path.join(folder, theme) if theme else folder
+
+
+def student_documents(root: str, group: str, student: str) -> dict:
+    """{tema: [lucrări, cele mai noi primele]}; „” = fără temă. Temele fără lucrări
+    apar și ele, ca profesorul să vadă ce n-a predat studentul."""
+    out = {"": documents(student_dir(root, group, student))}
+    for theme in list_themes(root, group):
+        out[theme] = documents(theme_dir(root, group, student, theme))
+    return out
+
+
 def export_group(root: str, group: str, dest_folder: str) -> str:
     """Copie .zip a grupei (toți studenții și lucrările), de exemplu pentru catedră."""
     base = os.path.join(dest_folder, safe_name(group))
@@ -112,6 +157,8 @@ def list_students(root: str, group: str) -> list:
 def create_student(root: str, group: str, name: str) -> str:
     path = os.path.join(root, group, safe_name(name))
     os.makedirs(path, exist_ok=True)
+    for theme in list_themes(root, group):
+        os.makedirs(os.path.join(path, theme), exist_ok=True)
     return path
 
 
@@ -172,7 +219,8 @@ def save_result(folder: str, path: str, report: dict):
         "mtime": os.path.getmtime(path), "verdict_code": report.get("verdict_code", "none"),
         "total": report.get("total", 0), "counts": report.get("counts", {}),
         "html_path": report.get("html_path", ""), "style": report.get("style"),
-        "archive": report.get("archive")}
+        "archive": report.get("archive"), "file_warnings": report.get("file_warnings") or [],
+        "short": bool(report.get("short"))}
     try:
         with open(os.path.join(folder, CACHE), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
@@ -229,11 +277,17 @@ def style_outliers(metrics_by_path: dict) -> set:
     return out
 
 
-def latest_per_student(root: str, group: str) -> dict:
-    """Cea mai nouă lucrare a fiecărui student (pentru matricea grupei)."""
+def latest_per_student(root: str, group: str, theme=None) -> dict:
+    """Cea mai nouă lucrare a fiecărui student (pentru matricea grupei).
+    theme=None: dintre toate lucrările; „”: dintre cele fără temă; un nume: la tema aceea
+    (la aceeași temă compararea are cel mai mult sens: toți scriu despre același lucru)."""
     out = {}
     for student in list_students(root, group):
-        docs = documents(student_dir(root, group, student))
+        if theme is None:
+            docs = sorted((p for paths in student_documents(root, group, student).values()
+                           for p in paths), key=os.path.getmtime, reverse=True)
+        else:
+            docs = documents(theme_dir(root, group, student, theme))
         if docs:
             out[student] = docs[0]
     return out

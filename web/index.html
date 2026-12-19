@@ -135,6 +135,16 @@
         </select>
       </div>
       <p class="muted small">Dicționarul, diacriticele și părțile cerute (Introducere sau Введение) urmează limba grupei.</p>
+      <div class="field">
+        <label for="group-theme">Tema</label>
+        <select id="group-theme"></select>
+      </div>
+      <form class="inline-form" id="theme-form">
+        <label for="theme-name" class="sr-only">Temă nouă</label>
+        <input type="text" id="theme-name" placeholder="Temă nouă, de exemplu Lucrarea de laborator 1" maxlength="80" required>
+        <button type="submit" class="secondary">Adaugă tema</button>
+      </form>
+      <button type="button" id="theme-remove" class="link" hidden>Scoate tema din listă</button>
       <ul id="student-list" class="list nav-list"></ul>
       <p id="students-empty" class="empty muted small" hidden>Niciun student încă.</p>
       <form class="inline-form" id="student-form">
@@ -143,13 +153,17 @@
         <button type="submit" class="secondary">Adaugă studentul</button>
       </form>
       <button type="button" id="group-compare" class="primary">Compară lucrările grupei</button>
-      <p class="muted small">Se compară cea mai nouă lucrare a fiecărui student.</p>
+      <p class="muted small">Se compară cea mai nouă lucrare a fiecărui student, la tema aleasă.</p>
       <section id="group-result" class="result" aria-live="polite"></section>
       <button type="button" id="group-archive" class="secondary">Arhivează grupa</button>
       <button type="button" id="group-delete" class="link danger-link">Șterge grupa</button>
     </section>
 
     <section class="page" data-page="student" hidden>
+      <div class="field">
+        <label for="student-theme">Lucrările noi merg la tema</label>
+        <select id="student-theme"></select>
+      </div>
       <label class="drop small-drop">
         <input type="file" id="student-file" multiple>
         <span class="icon" data-icon="add"></span>

@@ -11,7 +11,7 @@ import os
 
 from .compare import _doc_words, _fuzzy_shingles, _shingles
 from .config import log
-from .groups import documents, list_groups, list_students, student_dir
+from .groups import documents, list_groups, list_students, student_documents
 
 ARCHIVE_DIR = "Arhiva"
 MAX_MATCHES = 10         # câte lucrări asemănătoare se arată
@@ -27,16 +27,15 @@ def archive_dir(groups_root: str) -> str:
 
 
 def archive_paths(groups_root: str, skip_folder: str = "") -> list:
-    """Toate lucrările arhivei; skip_folder (dosarul studentului verificat) nu intră:
-    versiunile lui anterioare nu sunt copiere."""
+    """Toate lucrările arhivei; skip_folder (dosarul studentului verificat) nu intră,
+    cu toate temele lui: versiunile lui anterioare nu sunt copiere."""
     skip = os.path.normcase(os.path.realpath(skip_folder)) if skip_folder else ""
     paths = documents(archive_dir(groups_root))
     for group in list_groups(groups_root, archived=None):   # și grupele arhivate
         for student in list_students(groups_root, group):
-            folder = student_dir(groups_root, group, student)
-            if skip and os.path.normcase(os.path.realpath(folder)) == skip:
-                continue
-            paths += documents(folder)
+            for docs in student_documents(groups_root, group, student).values():
+                paths += [p for p in docs if not skip or not
+                          os.path.normcase(os.path.realpath(p)).startswith(skip + os.sep)]
     return paths
 
 

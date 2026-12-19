@@ -44,7 +44,7 @@ const HISTORY_KINDS = { clean: "Curățare", check: "Verificare", compare: "Comp
 const DEFAULTS = {
   style: "win11", theme: "light", accent: "stil",
   ai: true, deep: true, rm: true, toc: true, header: "",
-  profile: "ctf", custom: null, kinds: Object.keys(KIND_LABELS), phrases: [], words: [], spelling: true, web: false,
+  profile: "ctf", custom: null, kinds: Object.keys(KIND_LABELS), phrases: [], words: [], spelling: true, web: false, min_words: 300,
 };
 const STYLES = ["win11", "win10", "win7", "xp"];
 const ACCENTS = ["stil", "verde", "albastru", "turcoaz", "grafit"];
@@ -264,7 +264,9 @@ const TAB_OF = { home: "home", groups: "groups", group: "groups", student: "grou
 let current = "home";
 let basePage = "home";          // pagina filei de jos, sub paginile interioare
 let depth = 0;                  // câte pagini interioare sunt deschise peste o filă
-const view = { group: null, student: null };   // grupa și studentul deschise
+// grupa, tema aleasă în ea (null = toate, "" = fără temă) și studentul deschise
+const view = { group: null, theme: null, student: null };
+const ALL_THEMES = "*";
 let reportTitle = "";
 
 function render(page, title) {
@@ -458,7 +460,7 @@ function updateSummary() {
 }
 
 const checkOptions = () => ({ kinds: settings.kinds, phrases: settings.phrases,
-  spelling: settings.spelling !== false, words: settings.words || [] });
+  spelling: settings.spelling !== false, words: settings.words || [], min_words: settings.min_words ?? 300 });
 
 // căutarea pe internet: câteva bucăți din lucrare, exact, în Wikipedia (docxclean/web_check.py).
 // Python alege bucățile, pagina face cererile (din worker nu se poate ieși pe internet mereu).
@@ -674,6 +676,7 @@ async function applyReview() {
 
 // --- Verificare ---
 async function checkAll() {
+  if (!await confirmShort(files)) return;
   startBusy();
   const result = $("result");
   result.replaceChildren();
@@ -933,6 +936,7 @@ async function renderGroups() {
   $("archived-list").replaceChildren(...archived.map((g) => navRow(g.name,
     count(students.filter((s) => s.groupId === g.id).length, "student", "studenți"), "history", () => {
       view.group = g;
+      view.theme = null;
       openPage("group");
     })));
   $("group-list").replaceChildren(...groups.map((g) => {
@@ -940,6 +944,7 @@ async function renderGroups() {
     const note = count(n, "student", "studenți") + (g.lang === "ru" ? " · RU" : "");
     return navRow(g.name, note, "people_team", () => {
       view.group = g;
+      view.theme = null;
       openPage("group");
     });
   }));
@@ -956,15 +961,38 @@ function worstPill(docs) {
   return el("span", title, "pill " + (level === "none" ? "ok" : level));
 }
 
+// temele sunt ale grupei (ca la PC, docxclean/groups.py); fiecare lucrare are tema ei, "" = fără temă
+const themesOf = (group) => (Array.isArray(group?.themes) ? group.themes : []);
+const docTheme = (doc) => doc.theme || "";
+const inTheme = (docs, theme) => (theme === null ? docs : docs.filter((d) => docTheme(d) === theme));
+
+function themeOptions(select, themes, withAll, value) {
+  const options = [...(withAll ? [[ALL_THEMES, "Toate lucrările"]] : []), ["", "Fără temă"],
+    ...themes.map((t) => [t, t])];
+  select.replaceChildren(...options.map(([v, text]) => {
+    const option = el("option", text);
+    option.value = v;
+    return option;
+  }));
+  select.value = value;
+}
+
 async function renderGroup() {
   if (!view.group) return;
   $("group-lang-edit").value = view.group.lang === "ru" ? "ru" : "ro";
   $("group-archive").textContent = view.group.archived ? "Readu grupa în lucru" : "Arhivează grupa";
+  const themes = themesOf(view.group);
+  if (view.theme && !themes.includes(view.theme)) view.theme = null;
+  themeOptions($("group-theme"), themes, true, view.theme === null ? ALL_THEMES : view.theme);
+  $("theme-remove").hidden = !view.theme;
   const students = (await dbBy("students", "group", view.group.id)).sort(byName);
   const rows = [];
   for (const s of students) {
-    const docs = await dbBy("docs", "student", s.id);
-    rows.push(navRow(s.name, count(docs.length, "lucrare", "lucrări"), "person", () => {
+    const all = await dbBy("docs", "student", s.id);
+    const docs = inTheme(all, view.theme);
+    const sub = view.theme === null ? count(all.length, "lucrare", "lucrări")
+      : docs.length ? count(docs.length, "lucrare", "lucrări") : "nepredată";
+    rows.push(navRow(s.name, sub, "person", () => {
       view.student = s;
       openPage("student");
     }, worstPill(docs)));
@@ -978,6 +1006,10 @@ let studentHasNew = false;
 
 async function renderStudent() {
   if (!view.student) return;
+  const group = (await dbAll("groups")).find((g) => g.id === view.student.groupId);
+  const select = $("student-theme");
+  const keep = select.value;
+  themeOptions(select, themesOf(group), false, themesOf(group).includes(keep) ? keep : (view.theme || ""));
   const docs = (await dbBy("docs", "student", view.student.id)).sort(newestFirst);
   studentHasNew = docs.some((d) => !d.result);
   // stilul scrisului: lucrarea care nu seamănă cu celelalte ale aceluiași student
@@ -1009,9 +1041,12 @@ function docRow(doc, outlier) {
   body.append(el("span", doc.name));
   const note = el("span", undefined, "muted small block");
   note.append(date);
+  if (doc.theme) note.append(`, tema „${doc.theme}”`);
   if (doc.result) note.append(`, ${count(doc.result.total, "loc marcat", "locuri marcate")}`);
   body.append(note);
   if (outlier) body.append(el("span", "Stil diferit de celelalte lucrări", "warn small block"));
+  if (doc.result?.short) body.append(el("span", "Text scurt: semnele sunt mai puțin sigure", "muted small block"));
+  for (const w of doc.result?.file_warnings || []) body.append(el("span", w, "warn small block"));
   const found = doc.result?.archive;
   if (found?.matches.length) {
     body.append(el("span", `În arhivă ${found.total}%, cel mai mult cu ${found.matches[0].name}`,
@@ -1039,11 +1074,12 @@ function docRow(doc, outlier) {
 
 async function addStudentDocs(chosen) {
   const usable = Array.from(chosen).filter((f) => EXTS.some((ext) => f.name.toLowerCase().endsWith(ext)));
-  const have = new Set((await dbBy("docs", "student", view.student.id)).map((d) => d.name));
+  const theme = $("student-theme").value;
+  const have = new Set((await dbBy("docs", "student", view.student.id)).map((d) => `${docTheme(d)}|${d.name}`));
   try {
     for (const f of usable) {
-      if (have.has(f.name)) continue;      // aceeași lucrare adăugată de două ori
-      await dbPut("docs", { studentId: view.student.id, name: f.name, size: f.size, lastModified: f.lastModified,
+      if (have.has(`${theme}|${f.name}`)) continue;      // aceeași lucrare adăugată de două ori
+      await dbPut("docs", { studentId: view.student.id, theme, name: f.name, size: f.size, lastModified: f.lastModified,
         added: Date.now(), blob: new Blob([await f.arrayBuffer()], { type: f.type }), result: null });
     }
   } catch (err) {
@@ -1060,9 +1096,27 @@ async function studentLang(student) {
   return group?.lang === "ru" ? "ru" : "ro";
 }
 
+// textul prea scurt: întreabă înainte, ca la PC (docxclean/ui/pages/documents.py, confirm_short)
+async function confirmShort(files) {
+  const limit = settings.min_words ?? 300;
+  if (!limit) return true;
+  const short = [];
+  for (const file of files) {
+    try {
+      const { result } = await request("word_count", { file });
+      if (result.words < limit) short.push(`${file.name}: ${result.words} cuvinte`);
+    } catch (err) {
+      console.warn("cuvintele nu s-au numărat:", err);   // verificarea va spune ce nu merge
+    }
+  }
+  return !short.length || confirm(`Sub ${limit} de cuvinte:\n${short.slice(0, 8).join("\n")}\n\n`
+    + "Pe un text atât de scurt semnele de stil și comparațiile sunt mai puțin sigure. Verific oricum?");
+}
+
 async function checkStudent() {
   const docs = (await dbBy("docs", "student", view.student.id)).filter((d) => !d.result);
   const lang = await studentLang(view.student);
+  if (!await confirmShort(docs.map((d) => docFile(d)))) return;
   startBusy();
   let done = 0;
   for (const doc of docs) {
@@ -1072,9 +1126,9 @@ async function checkStudent() {
       const found = await archiveFor(docFile(doc), doc.studentId);
       const web = await webFor(docFile(doc), lang);
       const { result: r } = await request("check", { file: docFile(doc),
-        options: { ...checkOptions(), archive: found, lang, web } });
+        options: { ...checkOptions(), archive: found, lang, web, student: view.student.name } });
       doc.result = { verdict_code: r.verdict_code, verdict: r.verdict, total: r.total, html: r.html,
-        style: r.style, out_name: r.out_name, archive: found };
+        style: r.style, out_name: r.out_name, archive: found, file_warnings: r.file_warnings, short: r.short };
       await dbPut("docs", doc);
       done += 1;
     } catch (err) {
@@ -1091,7 +1145,7 @@ async function compareWholeGroup() {
   const students = (await dbBy("students", "group", view.group.id)).sort(byName);
   const latest = [];
   for (const s of students) {
-    const docs = (await dbBy("docs", "student", s.id)).sort(newestFirst);
+    const docs = inTheme(await dbBy("docs", "student", s.id), view.theme).sort(newestFirst);
     if (docs.length) latest.push({ student: s, doc: docs[0] });
   }
   const box = $("group-result");
@@ -1240,6 +1294,24 @@ function renderRules() {
   });
   web.append(webInput, "Caută bucăți din lucrare în Wikipedia (pleacă pe internet)");
   box.append(web);
+  // sub atâtea cuvinte verificarea întreabă înainte; 0 oprește întrebarea
+  const minField = el("div", undefined, "field");
+  const minLabel = el("label", "Text prea scurt: sub câte cuvinte întreb înainte (0 = nu întreb)");
+  const minInput = el("input");
+  minInput.type = "number";
+  minInput.id = "min-words";
+  minInput.min = "0";
+  minInput.max = "5000";
+  minLabel.htmlFor = "min-words";
+  minInput.value = String(settings.min_words ?? 300);
+  minInput.addEventListener("change", () => {
+    const n = Math.round(Number(minInput.value));
+    settings.min_words = Number.isFinite(n) ? Math.min(Math.max(n, 0), 5000) : 300;
+    minInput.value = String(settings.min_words);
+    saveSettings();
+  });
+  minField.append(minLabel, minInput);
+  box.append(minField);
   const select = $("phrase-kind");
   if (!select.options.length) {
     for (const [key, label] of Object.entries(KIND_LABELS)) select.append(new Option(label, key));
@@ -1374,6 +1446,36 @@ $("group-archive").addEventListener("click", async () => {
 $("group-lang-edit").addEventListener("change", async (e) => {
   view.group.lang = e.target.value;
   await dbPut("groups", view.group);
+});
+$("group-theme").addEventListener("change", (e) => {
+  view.theme = e.target.value === ALL_THEMES ? null : e.target.value;
+  renderGroup();
+});
+$("theme-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("theme-name").value.trim().replace(/\s+/g, " ");
+  const themes = themesOf(view.group);
+  if (!name || themes.some((t) => t.toLowerCase() === name.toLowerCase())) return;
+  view.group.themes = [...themes, name];
+  await dbPut("groups", view.group);
+  view.theme = name;
+  $("theme-name").value = "";
+  renderGroup();
+});
+// tema cu lucrări rămâne: altfel lucrările ar rămâne la o temă pe care nu o mai arată nimeni
+$("theme-remove").addEventListener("click", async () => {
+  let used = false;
+  for (const s of await dbBy("students", "group", view.group.id)) {
+    if (inTheme(await dbBy("docs", "student", s.id), view.theme).length) used = true;
+  }
+  if (used) {
+    alert(`Tema „${view.theme}” are lucrări: șterge-le întâi din dosarele studenților.`);
+    return;
+  }
+  view.group.themes = themesOf(view.group).filter((t) => t !== view.theme);
+  await dbPut("groups", view.group);
+  view.theme = null;
+  renderGroup();
 });
 $("student-form").addEventListener("submit", async (e) => {
   e.preventDefault();
