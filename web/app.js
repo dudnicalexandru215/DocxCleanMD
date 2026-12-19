@@ -19,6 +19,14 @@ const NATIVE = window.Capacitor?.isNativePlatform?.() === true;
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 // .pdf și .pptx se citesc doar la PC (pypdf și python-pptx nu sunt în Pyodide)
 const EXTS = [".docx", ".txt", ".md", ".markdown"];
+// verificarea și compararea iau doar textul, deci și din formatele astea (docxclean/formats.py);
+// .ppt și scanările cer PowerPoint sau Tesseract, care sunt doar pe PC
+const CODE_EXTS = [".py", ".cs", ".js", ".ts", ".jsx", ".tsx", ".java", ".kt", ".c", ".h", ".cpp",
+  ".hpp", ".php", ".sql", ".css", ".scss", ".go", ".rb", ".vb", ".swift", ".dart", ".pas", ".xaml", ".sh", ".ps1"];
+const CHECK_EXTS = [...EXTS, ".pdf", ".pptx", ".odt", ".odp", ".html", ".htm", ".epub", ".ipynb", ".tex",
+  ".zip", ...CODE_EXTS];
+const extsFor = (forCheck) => (forCheck ? CHECK_EXTS : EXTS);
+const hasExt = (name, exts) => exts.some((ext) => name.toLowerCase().endsWith(ext));
 const CUSTOM = "custom";
 
 const VERDICTS = {
@@ -376,7 +384,8 @@ function setMode(next) {
 
 function setFiles(chosen) {
   const all = Array.from(chosen);
-  files = all.filter((f) => EXTS.some((ext) => f.name.toLowerCase().endsWith(ext)));
+  const exts = extsFor(mode === "check");
+  files = all.filter((f) => hasExt(f.name, exts));
   const skipped = all.length - files.length;
   const ul = $("files");
   ul.replaceChildren();
@@ -392,7 +401,9 @@ function setFiles(chosen) {
   lastClean = null;
   if (skipped) {
     $("result").append(el("p",
-      `${count(skipped, "fișier ignorat", "fișiere ignorate")}: pe telefon se deschid ${EXTS.slice(0, 3).join(", ")}.`, "warn"));
+      `${count(skipped, "fișier ignorat", "fișiere ignorate")}: ${mode === "check"
+        ? "pe telefon se verifică .docx, .pdf, .pptx, .odt, .html, .ipynb, .tex, .zip și codul sursă (.ppt și scanările doar pe PC)"
+        : "pe telefon se curăță .docx, .txt și .md"}.`, "warn"));
   }
   refreshButtons();
 }
@@ -1073,7 +1084,7 @@ function docRow(doc, outlier) {
 }
 
 async function addStudentDocs(chosen) {
-  const usable = Array.from(chosen).filter((f) => EXTS.some((ext) => f.name.toLowerCase().endsWith(ext)));
+  const usable = Array.from(chosen).filter((f) => hasExt(f.name, CHECK_EXTS));
   const theme = $("student-theme").value;
   const have = new Set((await dbBy("docs", "student", view.student.id)).map((d) => `${docTheme(d)}|${d.name}`));
   try {

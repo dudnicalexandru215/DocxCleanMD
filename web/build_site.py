@@ -19,6 +19,7 @@ ROOT = os.path.dirname(WEB)
 SITE = os.path.join(WEB, "_site")
 PYTHON_DOCX = "python-docx==1.2.0"
 SPYLLS = "spylls==0.1.7"          # ortografia; aceeași versiune ca în requirements.txt
+PYPDF = "pypdf==7.4.0"            # textul din .pdf; Python pur, merge în Pyodide
 DICT_FILES = ["ro_RO.dic", "ro_RO.aff", "ru_RU.dic", "ru_RU.aff", "terms_tech.txt",
               "README_EN.txt", "COPYING.MPL", "README_ru_RU.txt", "LICENSE_cspell.txt"]
 DICT_USED = DICT_FILES[:5]       # ce încarcă worker.js; restul sunt licențele
@@ -100,7 +101,7 @@ def main():
         shutil.copy(os.path.join(ROOT, "docxclean", name), os.path.join(SITE, "py", "docxclean"))
 
     subprocess.run([sys.executable, "-m", "pip", "download", "--no-deps", "--only-binary=:all:",
-                    "-q", "-d", os.path.join(SITE, "py"), PYTHON_DOCX, SPYLLS], check=True)
+                    "-q", "-d", os.path.join(SITE, "py"), PYTHON_DOCX, SPYLLS, PYPDF], check=True)
     wheels = sorted(n for n in os.listdir(os.path.join(SITE, "py")) if n.endswith(".whl"))
 
     # dicționarul pentru ortografie; worker.js îl pune în /app/assets/dict
