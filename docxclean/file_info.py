@@ -13,7 +13,7 @@ import unicodedata
 
 from lxml import etree
 
-from .config import log
+from .config import log, parse_part
 
 MIN_EDIT_MINUTES = 10       # sub atât, o lucrare de câteva pagini n-a fost scrisă în fișierul acesta
 _APP_PART = "/docProps/app.xml"
@@ -30,7 +30,7 @@ def _app_values(doc) -> dict:
     out = {}
     try:
         part = next(p for p in doc.part.package.iter_parts() if str(p.partname) == _APP_PART)
-        root = etree.fromstring(part.blob)
+        root = parse_part(part.blob)
     except (StopIteration, etree.XMLSyntaxError, ValueError):
         return out
     for node in root:

@@ -10,6 +10,16 @@ import re
 import sys
 
 from docx.oxml.ns import qn
+from lxml import etree
+
+# părțile din .docx vin de la studenți: fără entități, DTD și rețea (XXE, „billion laughs”)
+_SAFE_XML = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False,
+                            huge_tree=False)
+
+
+def parse_part(blob: bytes):
+    """Rădăcina XML a unei părți din pachet, citită cu parserul fără entități."""
+    return etree.fromstring(blob, _SAFE_XML)
 
 # Jurnal: in exe-ul --windowed nu exista consola, deci erorile se scriu in
 # fisierul docxclean.log de langa setari (vezi setup_logging). Pana la

@@ -10,7 +10,7 @@ from docx import Document
 from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
-from .config import AI_BLUE_COLORS, HEADING_NUM_RE, log
+from .config import AI_BLUE_COLORS, HEADING_NUM_RE, log, parse_part
 from .rm_standard import _doc_has_toc, _run_font_name, heading_level
 from .text_clean import (
     _AI_TRACKING_TOKENS,
@@ -134,8 +134,7 @@ def _part_tree(part):
     if root is not None:
         return root, False
     try:
-        from lxml import etree
-        return etree.fromstring(part.blob), True
+        return parse_part(part.blob), True
     except Exception:
         return None, False
 

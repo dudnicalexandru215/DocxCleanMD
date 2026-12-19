@@ -470,3 +470,10 @@ def test_phone_check_reports_file_warnings_and_counts_words(tmp_path):
     assert json.loads(word_count(str(path))) == {"words": 5}
     result = json.loads(check(str(path), json.dumps({"student": "Ana Lungu", "min_words": 300})))
     assert result["short"] is True and any("Ion Rusu" in w for w in result["file_warnings"])
+
+
+def test_docx_parts_are_parsed_without_external_entities():
+    from docxclean.config import parse_part
+    evil = (b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]>'
+            b'<r>&x;</r>')
+    assert not (parse_part(evil).text or "")      # entitatea nu se citește din fișier

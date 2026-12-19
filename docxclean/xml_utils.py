@@ -13,6 +13,7 @@ from .config import (
     doc_font,
     LANG_RO,
     PPR_JUNK_TAGS,
+    parse_part,
     RPR_JUNK_TAGS,
     TITLE_PAGE_STYLE,
     log,
@@ -404,7 +405,7 @@ def _clean_metadata(doc):
             log.debug("ignorat", exc_info=True)
         for part in doc.part.package.iter_parts():
             if str(part.partname).lower().endswith("docprops/app.xml"):
-                el = etree.fromstring(part.blob)
+                el = parse_part(part.blob)
                 _hp_seen = False
                 for node in el.iter():
                     local = node.tag.split("}")[-1] if isinstance(node.tag, str) else ""
@@ -496,7 +497,7 @@ def _clean_theme_and_fonts(doc, clean_font_table=False):
             pname = str(part.partname).lower()
             if "theme" not in pname and "styleswitheffects" not in pname:
                 continue
-            el = etree.fromstring(part.blob)
+            el = parse_part(part.blob)
             changed = False
             for node in el.iter():
                 local = node.tag.split("}")[-1] if isinstance(node.tag, str) else ""
@@ -541,7 +542,7 @@ def _clean_theme_and_fonts(doc, clean_font_table=False):
         # fontTable e tot parte blob în python-docx -> procesare prin lxml
         for part in doc.part.package.iter_parts():
             if str(part.partname).lower().endswith("fonttable.xml"):
-                f_el = etree.fromstring(part.blob)
+                f_el = parse_part(part.blob)
                 have_tnr = False
                 for f in list(f_el.findall(qn("w:font"))):
                     nm = f.get(qn("w:name")) or ""
@@ -814,7 +815,7 @@ def _clean_styles_with_effects(doc) -> int:
         for part in doc.part.package.iter_parts():
             if not str(part.partname).lower().endswith("styleswitheffects.xml"):
                 continue
-            el = etree.fromstring(part.blob)
+            el = parse_part(part.blob)
             _normalize_styles_tree(el)
             for node in el.iter():
                 local = node.tag.split("}")[-1] if isinstance(node.tag, str) else ""
