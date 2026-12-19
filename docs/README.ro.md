@@ -168,7 +168,8 @@ la Verificare și la Comparare.
    proprii, abrevierile și adresele web se sar. Termenii IT în engleză
    („markdown”, „middleware”, „commit-urile”) sunt cunoscuți dintr-o listă de
    aproape 4 650 de termeni; alți termeni de specialitate pot apărea ca necunoscuți. Ortografia se oprește separat în Reguli, de exemplu
-   pentru lucrări în engleză.
+   pentru lucrări în engleză. Tot în Reguli, „Cuvintele mele” sunt cuvintele pe
+   care ortografia nu le marchează: nume de persoane, firme, termeni.
    **Grupe rusofone:** fiecare grupă are limba lucrărilor (Română sau Русский),
    aleasă pe pagina grupei pe PC și pe telefon. La o grupă rusofonă ortografia
    folosește dicționarul rusesc, regulile despre diacritice și linia lungă (—)

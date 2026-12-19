@@ -378,3 +378,23 @@ def test_phone_internet_check_uses_titles_found_by_the_page(tmp_path):
     found["samples"][0]["title"] = "Rețea de calculatoare"      # ce a găsit pagina cu fetch
     result = json.loads(check(work, json.dumps({"web": {"samples": found["samples"]}})))
     assert "Wikipedia: Rețea de calculatoare" in result["html"] and result["total"] >= 1
+
+
+def test_phone_check_takes_own_words(tmp_path):
+    import json
+
+    from docxclean.web_api import check
+    work = _doc(tmp_path / "w.docx", ["Aplicația zorbix trimite datele."])
+    plain = json.loads(check(work, json.dumps({"kinds": ["typo"]})))
+    own = json.loads(check(work, json.dumps({"kinds": ["typo"], "words": ["zorbix"]})))
+    assert own["total"] == plain["total"] - 1
+
+
+def test_own_words_survive_a_settings_reload():
+    import json
+
+    from docxclean.settings import Settings
+    s = Settings({}, persist=False)
+    s.set("rules", "words", ["Hanganu", "zorbix"], save=False)
+    again = Settings(json.loads(json.dumps(s.data)), persist=False)
+    assert again.get("rules", "words") == ["Hanganu", "zorbix"]

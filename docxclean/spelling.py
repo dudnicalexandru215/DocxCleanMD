@@ -75,10 +75,11 @@ def _sentence_start(text: str, start: int) -> bool:
 class Checker:
     """Verifică mai multe paragrafe la rând; ține minte ce cuvinte a căutat deja."""
 
-    def __init__(self, lang: str = "ro", max_suggested: int = MAX_SUGGESTED):
+    def __init__(self, lang: str = "ro", max_suggested: int = MAX_SUGGESTED, words=()):
         self.lang = lang
         self.dict = dictionary(lang)
-        self.terms = tech_terms()
+        # termenii IT și „Cuvintele mele” din Reguli, fără să conteze literele mari
+        self.terms = tech_terms() | {w.lower() for w in words}
         self.known = {}
         self.suggestions = {}
         self.max_suggested = max_suggested

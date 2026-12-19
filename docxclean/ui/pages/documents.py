@@ -159,7 +159,8 @@ def start_check(app, paths=None):
         progress("check")
         return check_file(path, kinds=kinds, out_dir=out_dir, phrases=phrases,
                           archive=lambda p: _archive(p, groups_root), spelling=spelling,
-                          web=app.settings.get("finder", "web"))
+                          web=app.settings.get("finder", "web"),
+                          words=app.settings.get("rules", "words"))
 
     title = "Verificare: " + (os.path.basename(paths[0]) if len(paths) == 1 else f"{len(paths)} documente")
     return app.enqueue("check", title, paths, work, CHECK_STEPS, lambda job: _finish_check(app, job))

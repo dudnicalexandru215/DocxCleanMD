@@ -30,7 +30,7 @@ from .profiles import BUILTIN_PROFILES, DEFAULT_PROFILE_ID, LIMITS, builtin_prof
 from .readers import open_document
 from .review import apply_review, diff_documents
 from .web_check import result_from, samples
-from .settings import clean_phrases
+from .settings import clean_phrases, clean_words
 from .summary import summarize_changes
 from .title_page import apply_title_page
 
@@ -149,7 +149,7 @@ def check(path: str, options_json: str = "{}") -> str:
         is_docx = os.path.splitext(path)[1].lower() == ".docx"
         report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases,
                                spelling=opts.get("spelling", True) is not False,
-                               lang=opts.get("lang"))
+                               lang=opts.get("lang"), words=clean_words(opts.get("words") or []))
         report["archive"] = _archive_option(opts.get("archive"))
         if isinstance(opts.get("web"), dict):
             # căutarea în Wikipedia o face pagina (fetch), aici vine doar rezultatul

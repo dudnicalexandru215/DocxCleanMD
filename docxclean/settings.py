@@ -39,7 +39,7 @@ DEFAULTS = {
     "page": "home",
     "setup_done": False,
     "recent": [],
-    "rules": {"phrases": []},
+    "rules": {"phrases": [], "words": []},
     "groups_dir": "",
     "mini": {"topmost": True, "watch": False, "watch_folder": ""},
     "notify": True,
@@ -58,6 +58,24 @@ _TITLE_KEYS = {key for key, *_ in TITLE_FIELDS}
 
 def _bool(value, default):
     return value if isinstance(value, bool) else default
+
+
+MAX_WORDS = 2000      # „Cuvintele mele”: destul pentru numele unei catedre întregi
+MAX_WORD_LEN = 60
+
+
+def clean_words(items) -> list:
+    """„Cuvintele mele”: cuvinte pe care ortografia nu le marchează (nume, firme, termeni).
+    items: listă sau text cu cuvinte despărțite de spații, virgule sau rânduri noi."""
+    if isinstance(items, str):
+        items = items.replace(",", " ").replace(";", " ").split()
+    out, seen = [], set()
+    for item in items if isinstance(items, list) else []:
+        word = str(item).strip(" .:!?()\"'„”«»")
+        if word and len(word) <= MAX_WORD_LEN and word.lower() not in seen:
+            seen.add(word.lower())
+            out.append(word)
+    return out[:MAX_WORDS]
 
 
 def clean_phrases(items) -> list:
@@ -111,6 +129,8 @@ def migrate(raw) -> dict:
         rules = data.get("rules") if isinstance(data.get("rules"), dict) else {}
         if isinstance(rules.get("phrases"), list):
             s["rules"]["phrases"] = clean_phrases(rules["phrases"])
+        if isinstance(rules.get("words"), list):
+            s["rules"]["words"] = clean_words(rules["words"])
         s["groups_dir"] = str(data.get("groups_dir") or "")
         mini = data.get("mini") if isinstance(data.get("mini"), dict) else {}
         s["mini"]["topmost"] = _bool(mini.get("topmost"), True)

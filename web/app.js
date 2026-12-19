@@ -44,7 +44,7 @@ const HISTORY_KINDS = { clean: "Curățare", check: "Verificare", compare: "Comp
 const DEFAULTS = {
   style: "win11", theme: "light", accent: "stil",
   ai: true, deep: true, rm: true, toc: true, header: "",
-  profile: "ctf", custom: null, kinds: Object.keys(KIND_LABELS), phrases: [], spelling: true, web: false,
+  profile: "ctf", custom: null, kinds: Object.keys(KIND_LABELS), phrases: [], words: [], spelling: true, web: false,
 };
 const STYLES = ["win11", "win10", "win7", "xp"];
 const ACCENTS = ["stil", "verde", "albastru", "turcoaz", "grafit"];
@@ -458,7 +458,7 @@ function updateSummary() {
 }
 
 const checkOptions = () => ({ kinds: settings.kinds, phrases: settings.phrases,
-  spelling: settings.spelling !== false });
+  spelling: settings.spelling !== false, words: settings.words || [] });
 
 // căutarea pe internet: câteva bucăți din lucrare, exact, în Wikipedia (docxclean/web_check.py).
 // Python alege bucățile, pagina face cererile (din worker nu se poate ieși pe internet mereu).
@@ -1402,6 +1402,18 @@ $("activity-clear").addEventListener("click", () => {
   if (!confirm("Golești istoricul? Documentele nu se șterg.")) return;
   localStorage.removeItem("docxclean-history");
   renderActivity();
+});
+// „Cuvintele mele”: curățarea finală o face Python (settings.clean_words)
+$("own-words").value = (settings.words || []).join(" ");
+$("own-words").addEventListener("change", (e) => {
+  const seen = new Set();
+  settings.words = e.target.value.split(/[\s,;]+/).map((w) => w.trim()).filter((w) => {
+    const key = w.toLowerCase();
+    if (!w || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  saveSettings();
 });
 $("phrase-form").addEventListener("submit", (e) => {
   e.preventDefault();

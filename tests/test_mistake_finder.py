@@ -270,3 +270,19 @@ def test_internet_check_without_network_keeps_google_links(tmp_path, monkeypatch
     web = web_check.check_online(report["paragraphs"], "ro")
     assert web["error"] and web["checked"] == 1 and not web["found"]
     assert web["samples"][0]["google"].startswith("https://www.google.com/search?q=")
+
+
+def test_own_words_are_not_marked_by_spelling():
+    from docx import Document
+
+    from docxclean.mistake_finder import find_mistakes
+    from docxclean.settings import clean_words
+    doc = Document()
+    doc.add_paragraph("Sistemul folosește modulul docxclean și biblioteca zorbix.")
+    def typos(words):
+        report = find_mistakes(doc, kinds=["typo"], fingerprint=False, words=words)
+        return [p["text"][m["start"]:m["end"]] for p in report["paragraphs"] for m in p["marks"]]
+    assert "zorbix" in typos(())
+    words = clean_words("Zorbix, docxclean\nzorbix")
+    assert words == ["Zorbix", "docxclean"]
+    assert typos(words) == []

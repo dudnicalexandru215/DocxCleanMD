@@ -371,7 +371,7 @@ def _layout(doc) -> list:
 
 
 def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True,
-                  lang=None) -> dict:
+                  lang=None, words=()) -> dict:
     """Raportul Mistake-Finder pentru un document deschis. Documentul nu se schimbă.
     kinds: tipurile de semne căutate (din Setări, fila „Verificare”); implicit toate.
     fingerprint=False pentru documente făcute de noi din .pdf, .txt etc.: amprenta
@@ -391,7 +391,7 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True
     copies = _copy_marks(paragraphs)
     # ortografia face parte din „Greșeală de scriere”, dar se poate opri separat
     # (de exemplu pentru lucrări în engleză)
-    speller = Checker(lang) if spelling and "typo" in wanted else None
+    speller = Checker(lang, words=words or ()) if spelling and "typo" in wanted else None
 
     number = 0
     counts = Counter()
@@ -422,7 +422,8 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True
         "lang": lang,
         # ca rezultatul să se poată repeta: când, cu ce versiune și cu ce setări
         "checked_at": datetime.now().strftime("%d.%m.%Y %H:%M"),
-        "options": {"spelling": bool(speller), "phrases": len(phrases or [])},
+        "options": {"spelling": bool(speller), "phrases": len(phrases or []),
+                    "words": len(words or ())},
         "paragraphs": out,
         "layout": _layout(doc),
         "counts": dict(counts),
@@ -473,6 +474,8 @@ def settings_line(report: dict) -> str:
              "ortografia " + ("pornită" if opts.get("spelling") else "oprită")]
     if opts.get("phrases"):
         parts.append(f"{opts['phrases']} expresii proprii")
+    if opts.get("words") and opts.get("spelling"):
+        parts.append(f"{opts['words']} cuvinte proprii în ortografie")
     when = report.get("checked_at", "")
     return f"Verificat {('pe ' + when + ' ') if when else ''}cu DocxClean MD {__version__}: " \
         + "; ".join(parts) + "."
@@ -756,7 +759,7 @@ def _free_path(path: str) -> str:
 
 
 def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None, archive=None,
-               spelling=True, lang=None, web=False) -> dict:
+               spelling=True, lang=None, web=False, words=()) -> dict:
     """Verifică un document și salvează <nume>_Verificare.html și .docx lângă
     el sau în out_dir (folderul pentru rezultate din Setări). archive(cale) dă
     comparația cu arhiva lucrărilor (archive.archive_summary), care intră în raport.
@@ -766,7 +769,7 @@ def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None, archi
     doc = open_document(src_path, text_only=True)
     is_docx = os.path.splitext(src_path)[1].lower() == ".docx"
     report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases, spelling=spelling,
-                           lang=lang)
+                           lang=lang, words=words)
     report["archive"] = archive(src_path) if archive else None
     if web:
         from .web_check import check_online

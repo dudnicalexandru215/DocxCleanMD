@@ -4,7 +4,7 @@
 import customtkinter as ctk
 
 from ...mistake_finder import KINDS
-from ...settings import clean_phrases
+from ...settings import clean_phrases, clean_words
 from ..theme import C, PAD_PAGE, entry, label, option_menu
 from ..widgets import card, icon_button, page_title, section
 from .base import Page
@@ -53,6 +53,20 @@ class RulesPage(Page):
         self.kinds_error = ctk.CTkLabel(self.frame, text="", font=self.fonts.small,
                                         text_color=C["danger"], anchor="w")
         self.kinds_error.pack(fill="x", padx=PAD_PAGE)
+
+        section(self.frame, self.fonts, "Cuvintele mele")
+        label(self.frame, self.fonts, "Cuvinte pe care ortografia nu le marchează: nume de "
+              "persoane și firme, termeni de specialitate. Despărțite prin spațiu, virgulă sau "
+              "rând nou; literele mari nu contează.", kind="small", wraplength=700).pack(
+            fill="x", padx=PAD_PAGE, pady=(0, 8))
+        self.words = ctk.CTkTextbox(self.frame, height=80, font=self.fonts.body, border_width=1,
+                                    border_color=C["border_ctrl"], fg_color=C["surface"],
+                                    text_color=C["text"], wrap="word")
+        self.words.insert("1.0", " ".join(self.settings.get("rules", "words")))
+        self.words.pack(fill="x", padx=PAD_PAGE)
+        self.words.bind("<FocusOut>", lambda e: self.save_words())
+        self.words_note = label(self.frame, self.fonts, "", kind="small")
+        self.words_note.pack(fill="x", padx=PAD_PAGE, pady=(4, 8))
 
         section(self.frame, self.fonts, "Expresiile tale")
         label(self.frame, self.fonts, "Fiecare apariție se marchează în raport ca „expresie din "
@@ -112,6 +126,14 @@ class RulesPage(Page):
     def remove(self, text):
         self.settings.set("rules", "phrases", [p for p in self.phrases if p["text"] != text])
         self.refresh()
+        self.app.refresh_pages("check")
+
+    def save_words(self):
+        words = clean_words(self.words.get("1.0", "end"))
+        if words == list(self.settings.get("rules", "words")):
+            return
+        self.settings.set("rules", "words", words)
+        self.words_note.configure(text=f"Salvat: {len(words)} cuvinte.")
         self.app.refresh_pages("check")
 
     def save_web(self):
