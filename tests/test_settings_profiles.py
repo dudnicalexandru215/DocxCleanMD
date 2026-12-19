@@ -6,10 +6,10 @@ import pytest
 from docx import Document
 from docx.shared import Mm, Pt
 
-from docxclean.pipeline import OutputOptions, process_document
-from docxclean.profiles import get_profile, profile_from_dict
-from docxclean.readers import open_document, text_to_document
-from docxclean.settings import SCHEMA_VERSION, Settings, migrate
+from docxclean.clean.pipeline import OutputOptions, process_document
+from docxclean.core.profiles import get_profile, profile_from_dict
+from docxclean.core.readers import open_document, text_to_document
+from docxclean.workspace.settings import SCHEMA_VERSION, Settings, migrate
 
 
 def _sample(path):
@@ -167,7 +167,7 @@ def test_unsupported_format_has_a_clear_message(tmp_path):
 
 
 def test_same_name_different_format_keeps_the_extension(tmp_path):
-    from docxclean.pipeline import _output_candidates
+    from docxclean.clean.pipeline import _output_candidates
     opts = OutputOptions(keep_ext=True)
     doc = next(_output_candidates(str(tmp_path / "a.doc"), opts))
     odt = next(_output_candidates(str(tmp_path / "a.odt"), opts))

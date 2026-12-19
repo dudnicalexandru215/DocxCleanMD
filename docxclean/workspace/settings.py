@@ -14,10 +14,10 @@ import copy
 import json
 import uuid
 
-from .config import TITLE_FIELDS, load_config, log, save_config
-from .mistake_finder import KINDS
-from .pipeline import DEFAULT_SUFFIX, OutputOptions
-from .profiles import DEFAULT_PROFILE_ID, all_profiles, get_profile, profile_from_dict
+from ..check.finder import KINDS
+from ..clean.pipeline import DEFAULT_SUFFIX, OutputOptions
+from ..core.config import TITLE_FIELDS, load_config, log, save_config
+from ..core.profiles import DEFAULT_PROFILE_ID, all_profiles, get_profile, profile_from_dict
 
 SCHEMA_VERSION = 3
 

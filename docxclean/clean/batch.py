@@ -11,7 +11,7 @@ se poate atinge din alt fir. Mesajele:
 
 import threading
 
-from .config import log, log_file_path
+from ..core.config import log, log_file_path
 from .pipeline import OperationCancelled
 
 

@@ -12,13 +12,13 @@ from tkinter import filedialog
 
 import customtkinter as ctk
 
-from ... import groups as G
-from ...archive import HIGH_SHARE, archive_dir
-from ...compare import compare_group, compare_versions
-from ...mistake_finder import check_file
-from ...readers import CHECK_EXTS
+from ...check.finder import check_file
+from ...compare.archive import HIGH_SHARE, archive_dir
+from ...compare.similarity import compare_group, compare_versions
+from ...core.readers import CHECK_EXTS
+from ...workspace import groups as G
 from .. import theme
-from ..theme import C, PAD_PAGE, entry, label, option_menu
+from ..theme import PAD_PAGE, C, entry, label, option_menu
 from ..widgets import card, empty_state, icon_button, page_title
 from .base import Page
 from .compare import matrix_grid
@@ -360,7 +360,7 @@ class GroupsPage(Page):
                          work, [("compare", "Compar lucrările")], finish)
 
     def open_pair(self, a, b):
-        from ...compare import write_group_report
+        from ...compare.similarity import write_group_report
         path, _r = write_group_report([a, b], os.path.dirname(a))
         self.app.open_path(path)
 

@@ -43,7 +43,7 @@ def test_turkish_text_keeps_cedilla(tmp_path):
 
 
 def test_pdf_export_without_word_gives_clear_message(tmp_path, monkeypatch):
-    from docxclean import pdf_export
+    from docxclean.clean import pdf_export
     monkeypatch.setattr(pdf_export, "word_available", lambda: False)
     src = tmp_path / "doc.docx"
     Document().save(src)
@@ -59,7 +59,7 @@ def test_pdf_path_with_quotes_goes_through_environment(tmp_path, monkeypatch):
     """Numele fișierului nu ajunge în textul comenzii PowerShell."""
     import subprocess
 
-    from docxclean import pdf_export
+    from docxclean.clean import pdf_export
     src = tmp_path / "Raport 'final'.docx"
     Document().save(src)
     calls = {}
@@ -78,7 +78,7 @@ def test_pdf_path_with_quotes_goes_through_environment(tmp_path, monkeypatch):
 
 
 def test_external_fields_are_locked_before_word(tmp_path):
-    from docxclean import pdf_export
+    from docxclean.clean import pdf_export
     src = tmp_path / "campuri.docx"
     doc = Document()
     para = doc.add_paragraph()
@@ -118,7 +118,7 @@ def test_compliance_finds_content_problems():
 
     from docx.shared import Mm
 
-    from docxclean.compliance import check_compliance
+    from docxclean.clean.compliance import check_compliance
     icon = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "icon.png")
     doc = Document()
     doc.add_paragraph("Introducere", style="Heading 1")
@@ -145,7 +145,7 @@ def test_compliance_finds_content_problems():
 
 
 def test_compliance_clean_report_has_no_issues():
-    from docxclean.compliance import check_compliance
+    from docxclean.clean.compliance import check_compliance
     doc = Document()
     doc.add_paragraph("Introducere", style="Heading 1")
     doc.add_paragraph("Conform surselor [1-2], tema e actuală (tabelul 1).")
@@ -163,7 +163,7 @@ def test_external_linked_image_blocks_pdf_export(tmp_path):
     import pytest
     from docx.opc.constants import RELATIONSHIP_TYPE as RT
 
-    from docxclean import pdf_export
+    from docxclean.clean import pdf_export
     src = tmp_path / "legat.docx"
     doc = Document()
     doc.part.relate_to(r"file://server/share/logo.png", RT.IMAGE, is_external=True)
@@ -173,7 +173,7 @@ def test_external_linked_image_blocks_pdf_export(tmp_path):
 
 
 def test_captions_must_be_numbered_in_order_and_referenced():
-    from docxclean.compliance import check_compliance
+    from docxclean.clean.compliance import check_compliance
     doc = Document()
     doc.add_paragraph("Rezultatele sunt în figura 1.1 și în tabelul 1.")
     doc.add_paragraph("Figura 1.1. Schema")
@@ -191,7 +191,7 @@ def test_captions_must_be_numbered_in_order_and_referenced():
 
 
 def test_long_quote_without_source_is_marked():
-    from docxclean.mistake_finder import find_mistakes
+    from docxclean.check.finder import find_mistakes
     doc = Document()
     doc.add_paragraph("Autorul scrie: „educația este cheia dezvoltării oricărei societăți moderne "
                       "și a economiei ei” și trece mai departe.")
@@ -204,7 +204,7 @@ def test_long_quote_without_source_is_marked():
 
 
 def test_russian_work_needs_russian_parts_and_references():
-    from docxclean.compliance import check_compliance
+    from docxclean.clean.compliance import check_compliance
     doc = Document()
     doc.add_heading("Введение", level=1)
     doc.add_paragraph("Схема показана на рис. 1.1, данные в таблице 1.")

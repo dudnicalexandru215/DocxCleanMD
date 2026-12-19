@@ -23,20 +23,20 @@ from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
+from ..clean.compliance import check_compliance
+from ..clean.rm_standard import _para_is_code, heading_level
+from ..core.config import CAPTION_FIG_RE, CAPTION_TAB_RE, __version__
+from ..core.homoglyphs import mixed_words
+from ..core.text_clean import _AI_TOKENS_RE, AI_CITATION_RES, RE_MD_HASHES
 from .ai_traces import (
-    _hidden_run_reason,
     _AI_CAT_LABELS_RO,
     AI_PHRASE_PATTERNS,
     CHAT_RESIDUE_PATTERNS,
     _ai_char_category,
+    _hidden_run_reason,
     scan_ai_traces_doc,
 )
-from .compliance import check_compliance
-from .homoglyphs import mixed_words
-from .config import CAPTION_FIG_RE, CAPTION_TAB_RE, __version__
-from .rm_standard import _para_is_code, heading_level
 from .spelling import Checker
-from .text_clean import _AI_TOKENS_RE, AI_CITATION_RES, RE_MD_HASHES
 
 # tip -> (denumire, culoarea în HTML, culoarea de evidențiere în Word)
 KINDS = {
@@ -597,7 +597,7 @@ def _archive_lines(report: dict) -> list:
     folosește compare, iar compare folosește modulul acesta."""
     if not report.get("archive"):
         return []
-    from .archive import summary_lines
+    from ..compare.archive import summary_lines
     return summary_lines(report["archive"])
 
 
@@ -789,7 +789,7 @@ def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None, archi
     comparația cu arhiva lucrărilor (archive.archive_summary), care intră în raport.
     web=True caută câteva bucăți în Wikipedia (web_check.py). student: numele, pentru
     a-l compara cu autorul din proprietățile fișierului (file_info.py)."""
-    from .readers import open_document
+    from ..core.readers import open_document
 
     doc = open_document(src_path, text_only=True)
     is_docx = os.path.splitext(src_path)[1].lower() == ".docx"
@@ -821,7 +821,7 @@ def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None, archi
 def rewrite_outputs(report: dict) -> dict:
     """Rescrie raportul HTML și copia .docx după schimbările din vizualizator
     (locuri ignorate, observații). Fișierele rămân pe aceleași căi."""
-    from .readers import open_document
+    from ..core.readers import open_document
 
     renumber(report)
     src = report["src_path"]

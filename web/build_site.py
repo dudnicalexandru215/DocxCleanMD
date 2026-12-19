@@ -34,8 +34,9 @@ PYODIDE_PACKAGES = ["lxml", "typing-extensions", "micropip"]
 DOWNLOAD_CACHE = os.path.join(WEB, ".cache", f"pyodide-{PYODIDE_VERSION}")
 FONTS = ["IBMPlexSans-Regular.ttf", "IBMPlexSans-SemiBold.ttf", "OFL.txt"]
 STATIC = ["index.html", "style.css", "app.js", "worker.js", "manifest.webmanifest"]
-# module care au nevoie de Tk sau de Windows: nu au sens în browser
-SKIP_MODULES = {"gui.py", "pdf_export.py", "integration.py", "single_instance.py"}
+# module care au nevoie de Tk sau de Windows: nu au sens în browser (căi față de docxclean/)
+SKIP_MODULES = {"gui.py", "clean/pdf_export.py", "integration.py", "single_instance.py"}
+SKIP_DIRS = {"ui", "__pycache__"}
 ICONS = os.path.join(ROOT, "assets", "icons")
 
 
@@ -74,9 +75,22 @@ def copy_pyodide(dest: str):
         todo.extend(info.get("depends", []))
 
 
+def python_modules(package: str) -> list:
+    """Modulele pachetului cu subpachetele lor (core/config.py ...), fără interfața de PC."""
+    found = []
+    for folder, dirs, names in os.walk(package):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        rel = os.path.relpath(folder, package).replace(os.sep, "/")
+        for name in names:
+            path = name if rel == "." else f"{rel}/{name}"
+            if name.endswith(".py") and path not in SKIP_MODULES:
+                found.append(path)
+    return sorted(found)
+
+
 def main():
     shutil.rmtree(SITE, ignore_errors=True)
-    os.makedirs(os.path.join(SITE, "py", "docxclean"))
+    os.makedirs(os.path.join(SITE, "py"))
     for name in STATIC:
         shutil.copy(os.path.join(WEB, name), SITE)
     copy_pyodide(os.path.join(SITE, "pyodide"))
@@ -95,10 +109,11 @@ def main():
     for size in (192, 512):
         icon.resize((size, size), Image.LANCZOS).save(os.path.join(SITE, f"icon-{size}.png"))
 
-    modules = sorted(n for n in os.listdir(os.path.join(ROOT, "docxclean"))
-                     if n.endswith(".py") and n not in SKIP_MODULES)
+    modules = python_modules(os.path.join(ROOT, "docxclean"))
     for name in modules:
-        shutil.copy(os.path.join(ROOT, "docxclean", name), os.path.join(SITE, "py", "docxclean"))
+        target = os.path.join(SITE, "py", "docxclean", *name.split("/"))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copy(os.path.join(ROOT, "docxclean", *name.split("/")), target)
 
     subprocess.run([sys.executable, "-m", "pip", "download", "--no-deps", "--only-binary=:all:",
                     "-q", "-d", os.path.join(SITE, "py"), PYTHON_DOCX, SPYLLS, PYPDF], check=True)

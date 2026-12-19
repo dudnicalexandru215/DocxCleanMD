@@ -18,14 +18,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml.ns import qn, nsmap
+from docx.oxml.ns import nsmap, qn
 
 nsmap.setdefault("v", "urn:schemas-microsoft-com:vml")
 
-import main as app_main  # noqa: E402
 from tkinterdnd2 import TkinterDnD  # noqa: E402
 
-from docxclean.settings import Settings  # noqa: E402
+import main as app_main  # noqa: E402
+from docxclean.workspace.settings import Settings  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 INTRARI = os.path.join(HERE, "01_intrari")

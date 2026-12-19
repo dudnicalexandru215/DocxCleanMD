@@ -9,10 +9,10 @@ import tkinter as tk
 
 import customtkinter as ctk
 
-from ...mistake_finder import KINDS, rewrite_outputs, verdict_line
-from ...pdf_export import export_pdf, word_available
+from ...check.finder import KINDS, rewrite_outputs, verdict_line
+from ...clean.pdf_export import export_pdf, word_available
 from .. import theme
-from ..theme import C, PAD_PAGE, label, option_menu
+from ..theme import PAD_PAGE, C, label, option_menu
 from ..widgets import icon_button
 from .base import Page
 

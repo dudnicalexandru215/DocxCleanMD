@@ -8,11 +8,11 @@ from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
-from ..ai_traces import format_ai_scan_report, scan_ai_traces
-from ..batch import friendly_error
-from ..config import log
+from ..check.ai_traces import format_ai_scan_report, scan_ai_traces
+from ..clean.batch import friendly_error
+from ..core.config import log
 from . import theme
-from .theme import C, PAD, button, label
+from .theme import PAD, C, button, label
 
 # nivelul de risc al scanării: cod verdict -> (titlu, culoare)
 VERDICT_LEVELS = {

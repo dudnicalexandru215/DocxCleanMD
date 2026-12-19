@@ -7,11 +7,11 @@ from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 from docx.text.paragraph import Paragraph
 
-from .config import FONT_MAIN, LANG_RO, TITLE_DEFAULTS, TITLE_PAGE_STYLE, XML_SPACE, log
+from ..core.config import FONT_MAIN, LANG_RO, TITLE_DEFAULTS, TITLE_PAGE_STYLE, XML_SPACE, log
+from ..core.readers import open_document
+from ..core.xml_utils import _ensure_rpr, _run_has_image, _set_lang_in_rpr
 from .pipeline import save_document
-from .readers import open_document
 from .rm_standard import _is_title_page_text, _make_page_break_para, _para_full_text, heading_level
-from .xml_utils import _ensure_rpr, _run_has_image, _set_lang_in_rpr
 
 # ---------------------------------------------------------------------------
 # Foaia de titlu (generator) — Model Raport proiect,

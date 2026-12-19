@@ -15,8 +15,8 @@ import re
 import shutil
 import statistics
 
-from .config import log
-from .readers import CHECK_EXTS
+from ..core.config import log
+from ..core.readers import CHECK_EXTS
 
 CACHE = ".docxclean.json"
 GROUP_INFO = ".docxclean-group.json"   # în folderul grupei: limba și dacă e arhivată

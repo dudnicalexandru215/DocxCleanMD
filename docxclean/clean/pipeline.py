@@ -6,11 +6,11 @@ from dataclasses import dataclass
 
 from docx import Document
 
+from ..check.ai_traces import _quick_problem_char_count
+from ..core.config import log
+from ..core.readers import SUPPORTED_EXTS, open_document
 from .ai_clean import clean_ai_slop
-from .ai_traces import _quick_problem_char_count
 from .compliance import check_compliance
-from .config import log
-from .readers import SUPPORTED_EXTS, open_document
 from .rm_standard import apply_rm_standard
 
 # ---------------------------------------------------------------------------

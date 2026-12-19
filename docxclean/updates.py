@@ -9,7 +9,7 @@ import re
 import urllib.error
 import urllib.request
 
-from .config import GITHUB_REPO, __version__, log
+from .core.config import GITHUB_REPO, __version__, log
 
 RELEASES_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 TIMEOUT_S = 6

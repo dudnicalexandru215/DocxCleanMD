@@ -320,13 +320,13 @@ def _libreoffice_exe():
 
 
 def converter_available() -> bool:
-    from .pdf_export import word_available   # Word e doar pe Windows; web-ul nu-l încarcă
+    from ..clean.pdf_export import word_available  # Word e doar pe Windows; web-ul nu-l încarcă
     return word_available() or _libreoffice_exe() is not None
 
 
 def _ppt_text(path: str) -> str:
     """.ppt vechi: PowerPoint (fără fereastră) sau LibreOffice -> .pptx, apoi textul."""
-    from .pdf_export import _powershell_exe
+    from ..clean.pdf_export import _powershell_exe
     with tempfile.TemporaryDirectory(prefix="docxclean_") as tmp:
         out = os.path.join(tmp, "prezentare.pptx")
         try:
@@ -368,7 +368,7 @@ def _powerpoint_available() -> bool:
 
 
 def _office_to_document(path: str):
-    from .pdf_export import _powershell_exe, word_available
+    from ..clean.pdf_export import _powershell_exe, word_available
     ext = os.path.splitext(path)[1].lower()
     with tempfile.TemporaryDirectory(prefix="docxclean_") as tmp:
         out = os.path.join(tmp, "document.docx")

@@ -16,7 +16,7 @@ import re
 import sys
 import threading
 
-from .config import PROJECT_DIR, log
+from ..core.config import PROJECT_DIR, log
 
 # în exe dicționarul stă lângă cod (DocxCleanMD.spec), ca fonturile din ui/theme.py
 DICT_DIR = os.path.join(getattr(sys, "_MEIPASS", PROJECT_DIR), "assets", "dict")

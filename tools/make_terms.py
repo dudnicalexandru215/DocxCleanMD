@@ -53,7 +53,7 @@ def main():
                 if _WORD_RE.match(word) and not (_HEX_RE.match(word) and any(c.isdigit() for c in word)):
                     words.add(word)
         license_text = tar.extractfile("package/LICENSE").read().decode("utf-8")
-    header = ["# Termeni IT pentru ortografie (docxclean/spelling.py).",
+    header = ["# Termeni IT pentru ortografie (docxclean/check/spelling.py).",
               "# Din " + ", ".join(f"{n} {v[0]}" for n, v in PACKAGES.items())
               + "; licență MIT, vezi LICENSE_cspell.txt.",
               "# Generat de tools/make_terms.py, nu se editează de mână."]

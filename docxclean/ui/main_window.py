@@ -20,12 +20,13 @@ from tkinter import filedialog
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from .. import batch, history
-from ..config import log
-from ..pipeline import expand_input_paths
-from ..readers import CHECK_EXTS, SUPPORTED_EXTS
-from ..settings import Settings
+from ..clean import batch
+from ..clean.pipeline import expand_input_paths
+from ..core.config import log
+from ..core.readers import CHECK_EXTS, SUPPORTED_EXTS
 from ..updates import newer_release
+from ..workspace import history
+from ..workspace.settings import Settings
 from . import icons, theme
 from .theme import C, label
 from .widgets import Toast

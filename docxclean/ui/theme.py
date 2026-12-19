@@ -13,12 +13,11 @@ copiază culorile în fiecare widget; la schimbare fereastra se reconstruiește.
 
 import os
 import sys
-
 import tkinter
 
 import customtkinter as ctk
 
-from ..config import PROJECT_DIR, log
+from ..core.config import PROJECT_DIR, log
 
 # culorile fiecărui stil; cheile sunt aceleași peste tot
 #   bg: fundalul ferestrei și al panoului de navigare; page: zona de conținut

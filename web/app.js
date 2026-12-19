@@ -19,7 +19,7 @@ const NATIVE = window.Capacitor?.isNativePlatform?.() === true;
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 // .pdf și .pptx se citesc doar la PC (pypdf și python-pptx nu sunt în Pyodide)
 const EXTS = [".docx", ".txt", ".md", ".markdown"];
-// verificarea și compararea iau doar textul, deci și din formatele astea (docxclean/formats.py);
+// verificarea și compararea iau doar textul, deci și din formatele astea (docxclean/core/formats.py);
 // .ppt și scanările cer PowerPoint sau Tesseract, care sunt doar pe PC
 const CODE_EXTS = [".py", ".cs", ".js", ".ts", ".jsx", ".tsx", ".java", ".kt", ".c", ".h", ".cpp",
   ".hpp", ".php", ".sql", ".css", ".scss", ".go", ".rb", ".vb", ".swift", ".dart", ".pas", ".xaml", ".sh", ".ps1"];
@@ -39,13 +39,13 @@ const VERDICTS = {
 };
 const RISK_ORDER = ["confirmed_programmatic", "likely_programmatic", "suspect_programmatic", "weak_fingerprint", "na", "none"];
 const KIND_LABELS = { ai: "Urmă AI", ai_style: "Stil tipic AI", copy: "Semn de copiere", typo: "Greșeală de scriere" };
-// la fel ca HIGH_SHARE și MIN_SHOWN din docxclean/compare.py
+// la fel ca HIGH_SHARE și MIN_SHOWN din docxclean/compare/similarity.py
 const HIGH_SHARE = 30;
 const MIN_SHOWN = 5;
 // la fel ca SUGGESTED din docxclean/ui/pages/rules.py
 const SUGGESTED = ["este important de menționat", "în concluzie", "joacă un rol crucial",
   "în era digitală", "nu în ultimul rând", "în lumea de astăzi", "un aspect esențial", "merită subliniat"];
-const HISTORY_MAX = 50;         // ca MAX_ENTRIES din docxclean/history.py
+const HISTORY_MAX = 50;         // ca MAX_ENTRIES din docxclean/workspace/history.py
 const HISTORY_KINDS = { clean: "Curățare", check: "Verificare", compare: "Comparare", title: "Foaia de titlu", group: "Grupe" };
 
 // --- setări ---
@@ -117,7 +117,7 @@ function addHistory(kind, names, summary) {
   renderRecent();
 }
 
-// „Azi”, „Ieri” sau data, ca day_label din docxclean/history.py
+// „Azi”, „Ieri” sau data, ca day_label din docxclean/workspace/history.py
 function dayLabel(when) {
   const day = new Date(when);
   const today = new Date();
@@ -473,7 +473,7 @@ function updateSummary() {
 const checkOptions = () => ({ kinds: settings.kinds, phrases: settings.phrases,
   spelling: settings.spelling !== false, words: settings.words || [], min_words: settings.min_words ?? 300 });
 
-// căutarea pe internet: câteva bucăți din lucrare, exact, în Wikipedia (docxclean/web_check.py).
+// căutarea pe internet: câteva bucăți din lucrare, exact, în Wikipedia (docxclean/check/web_check.py).
 // Python alege bucățile, pagina face cererile (din worker nu se poate ieși pe internet mereu).
 async function wikiTitle(phrase, lang) {
   const query = new URLSearchParams({ action: "query", list: "search", format: "json", origin: "*",
@@ -972,7 +972,7 @@ function worstPill(docs) {
   return el("span", title, "pill " + (level === "none" ? "ok" : level));
 }
 
-// temele sunt ale grupei (ca la PC, docxclean/groups.py); fiecare lucrare are tema ei, "" = fără temă
+// temele sunt ale grupei (ca la PC, docxclean/workspace/groups.py); fiecare lucrare are tema ei, "" = fără temă
 const themesOf = (group) => (Array.isArray(group?.themes) ? group.themes : []);
 const docTheme = (doc) => doc.theme || "";
 const inTheme = (docs, theme) => (theme === null ? docs : docs.filter((d) => docTheme(d) === theme));
@@ -1218,8 +1218,8 @@ async function deleteStudent(student) {
   await dbDelete("students", student.id);
 }
 
-// --- arhiva: lucrarea față de toate lucrările din Grupe, ca la PC (docxclean/archive.py)
-const ARCHIVE_HIGH = 30;        // ca HIGH_SHARE din docxclean/archive.py
+// --- arhiva: lucrarea față de toate lucrările din Grupe, ca la PC (docxclean/compare/archive.py)
+const ARCHIVE_HIGH = 30;        // ca HIGH_SHARE din docxclean/compare/archive.py
 
 async function archiveFor(file, skipStudentId) {
   const groups = new Map((await dbAll("groups")).map((g) => [g.id, g.name]));
@@ -1348,7 +1348,7 @@ function renderRules() {
     ...rest.map((s) => button(s, "", () => addPhrase(s, "ai_style"))));
 }
 
-// la fel ca clean_phrases din docxclean/settings.py: text nevid, fără dubluri
+// la fel ca clean_phrases din docxclean/workspace/settings.py: text nevid, fără dubluri
 function addPhrase(text, kind) {
   const clean = text.split(/\s+/).filter(Boolean).join(" ");
   if (!clean || settings.phrases.some((p) => p.text.toLowerCase() === clean.toLowerCase())) return false;

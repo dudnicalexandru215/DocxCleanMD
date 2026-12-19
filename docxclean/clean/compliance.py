@@ -10,9 +10,9 @@ import re
 from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
-from .config import CAPTION_FIG_RE, CAPTION_TAB_RE
+from ..core.config import CAPTION_FIG_RE, CAPTION_TAB_RE
+from ..core.xml_utils import _para_has_image
 from .rm_standard import _is_bibliography_heading, _para_full_text, heading_level
-from .xml_utils import _para_has_image
 
 # trimiteri bibliografice în text: [3], [1, 4], [2-5], [2–5]
 _CITATION_RE = re.compile(r"\[(\d+(?:\s*[,;\-–]\s*\d+)*)\]")

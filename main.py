@@ -20,23 +20,23 @@ Acest fișier e punctul de intrare (python main.py, PyInstaller) și păstrează
 numele vechi „main.<funcție>” folosite de scripturile din tests/.
 """
 
-from docxclean.ai_traces import (  # noqa: F401
+from docxclean.check.ai_traces import (  # noqa: F401
     _strip_ai_tracking_from_url,
     format_ai_scan_report,
     scan_ai_traces,
 )
-from docxclean.config import MARGIN_PRESETS, __version__, load_config  # noqa: F401
-from docxclean.gui import DocxCleanApp, main
-from docxclean.pipeline import (  # noqa: F401
+from docxclean.clean.pipeline import (  # noqa: F401
     _output_candidates,
     process_document,
     process_document_with_stats,
     save_document,
 )
-from docxclean.rm_standard import _add_page_numbers, _run_font_name  # noqa: F401
-from docxclean.text_clean import clean_text  # noqa: F401
-from docxclean.title_page import apply_title_page, doc_has_title_page  # noqa: F401
-from docxclean.xml_utils import _run_has_image, iter_all_paragraphs  # noqa: F401
+from docxclean.clean.rm_standard import _add_page_numbers, _run_font_name  # noqa: F401
+from docxclean.clean.title_page import apply_title_page, doc_has_title_page  # noqa: F401
+from docxclean.core.config import MARGIN_PRESETS, __version__, load_config  # noqa: F401
+from docxclean.core.text_clean import clean_text  # noqa: F401
+from docxclean.core.xml_utils import _run_has_image, iter_all_paragraphs  # noqa: F401
+from docxclean.gui import DocxCleanApp, main
 
 __all__ = ["DocxCleanApp", "main"]
 

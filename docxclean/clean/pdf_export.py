@@ -22,7 +22,7 @@ import sys
 from docx import Document
 from docx.oxml.ns import qn
 
-from .config import log
+from ..core.config import log
 
 # timp maxim pentru un document (Word pornește încet la prima rulare)
 PDF_TIMEOUT_S = 240

@@ -5,7 +5,7 @@ import json
 import os
 from datetime import datetime, timezone
 
-from .config import _config_path, log
+from ..core.config import _config_path, log
 
 MAX_ENTRIES = 50
 KINDS = {"clean": "Curățare", "check": "Verificare", "compare": "Comparare",

@@ -10,13 +10,13 @@ from docx.text.run import Run
 
 from .config import (
     CAPTION_FIG_RE,
-    doc_font,
     LANG_RO,
     PPR_JUNK_TAGS,
-    parse_part,
     RPR_JUNK_TAGS,
     TITLE_PAGE_STYLE,
+    doc_font,
     log,
+    parse_part,
 )
 
 # nsmap-ul python-docx nu contine prefixele VML/Office folosite de Word in

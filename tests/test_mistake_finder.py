@@ -6,8 +6,8 @@ import urllib.error
 from docx import Document
 from docx.shared import Pt
 
-from docxclean.mistake_finder import annotate_docx, check_file, find_mistakes, render_html
-from docxclean.pipeline import expand_docx_paths
+from docxclean.check.finder import annotate_docx, check_file, find_mistakes, render_html
+from docxclean.clean.pipeline import expand_docx_paths
 from docxclean.updates import newer_release, version_tuple
 
 INPUTS = os.path.join(os.path.dirname(__file__), "01_intrari")
@@ -102,7 +102,7 @@ def test_update_check_is_quiet_without_internet_or_with_odd_answer():
 
 
 def test_spelling_marks_unknown_words_but_not_names_or_acronyms():
-    from docxclean.spelling import Checker
+    from docxclean.check.spelling import Checker
     marks = Checker().marks("Ion Popescu a scris un exmplu în Python, cu SQL și www.site.md. "
                             "Studentul s-a dus într-un oraș. Greseală la început.")
     words = [m["message"] for m in marks]
@@ -114,7 +114,7 @@ def test_spelling_marks_unknown_words_but_not_names_or_acronyms():
 def test_spelling_does_not_mark_a_word_twice():
     from docx import Document
 
-    from docxclean.mistake_finder import find_mistakes
+    from docxclean.check.finder import find_mistakes
     doc = Document()
     doc.add_paragraph("Lucrarea a fost scrisa fara diacritice.")
     marks = find_mistakes(doc, kinds=["typo"], fingerprint=False)["paragraphs"][0]["marks"]
@@ -126,7 +126,7 @@ def test_spelling_does_not_mark_a_word_twice():
 def test_spelling_can_be_turned_off_without_turning_off_typos():
     from docx import Document
 
-    from docxclean.mistake_finder import find_mistakes
+    from docxclean.check.finder import find_mistakes
     doc = Document()
     doc.add_paragraph("Un exmplu scris fara diacritice.")
     on = find_mistakes(doc, kinds=["typo"], fingerprint=False)["paragraphs"][0]["marks"]
@@ -138,7 +138,7 @@ def test_spelling_can_be_turned_off_without_turning_off_typos():
 
 
 def test_spelling_knows_it_terms_and_romanian_endings_after_a_hyphen():
-    from docxclean.spelling import Checker
+    from docxclean.check.spelling import Checker
     marks = Checker().marks("Am scris documentația în markdown, codul e pe github, iar "
                             "middleware-ul verifică commit-urile din frontend-ului. "
                             "Un framwork-ul greșit rămâne marcat.")
@@ -155,7 +155,7 @@ def _ru_doc():
 
 
 def test_russian_work_uses_russian_rules():
-    from docxclean.mistake_finder import find_mistakes
+    from docxclean.check.finder import find_mistakes
     report = find_mistakes(_ru_doc(), fingerprint=False)
     assert report["lang"] == "ru"
     messages = [m["message"] for p in report["paragraphs"] for m in p["marks"]]
@@ -166,7 +166,7 @@ def test_russian_work_uses_russian_rules():
 
 
 def test_group_language_overrides_detection():
-    from docxclean.mistake_finder import find_mistakes
+    from docxclean.check.finder import find_mistakes
     report = find_mistakes(_ru_doc(), fingerprint=False, lang="ro", kinds=["ai_style"])
     assert report["lang"] == "ro"
     assert any("linie lungă" in m["message"] for p in report["paragraphs"] for m in p["marks"])
@@ -175,7 +175,7 @@ def test_group_language_overrides_detection():
 def test_words_with_letters_from_another_alphabet_are_marked():
     from docx import Document
 
-    from docxclean.mistake_finder import find_mistakes
+    from docxclean.check.finder import find_mistakes
     doc = Document()
     doc.add_paragraph("Rеțelele de cаlculatoare sunt importante.")     # „е” și „а” chirilice
     doc.add_paragraph("Rețelele de calculatoare sunt importante.")
@@ -188,7 +188,7 @@ def test_hidden_text_is_marked():
     from docx import Document
     from docx.shared import Pt, RGBColor
 
-    from docxclean.mistake_finder import find_mistakes
+    from docxclean.check.finder import find_mistakes
     doc = Document()
     p = doc.add_paragraph("Text vizibil. ")
     p.add_run("cuvinte albe").font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -203,7 +203,7 @@ def test_hidden_text_is_marked():
 def test_report_says_when_and_how_it_was_checked(tmp_path):
     from docx import Document
 
-    from docxclean.mistake_finder import check_file
+    from docxclean.check.finder import check_file
     path = tmp_path / "w.docx"
     doc = Document()
     doc.add_paragraph("Un text scurt.")
@@ -223,8 +223,8 @@ _WIKI = ("O rețea de calculatoare leagă o mulțime mai mică sau mai mare de c
 def test_internet_check_marks_phrases_found_in_wikipedia(tmp_path, monkeypatch):
     from docx import Document
 
-    from docxclean import web_check
-    from docxclean.mistake_finder import check_file
+    from docxclean.check import web_check
+    from docxclean.check.finder import check_file
     asked = []
 
     def fake_search(phrase, lang="ro"):            # fără internet în teste
@@ -257,7 +257,7 @@ def test_internet_check_without_network_keeps_google_links(tmp_path, monkeypatch
 
     from docx import Document
 
-    from docxclean import web_check
+    from docxclean.check import web_check
 
     def offline(phrase, lang="ro"):
         raise urllib.error.URLError("fără rețea")
@@ -265,7 +265,7 @@ def test_internet_check_without_network_keeps_google_links(tmp_path, monkeypatch
     monkeypatch.setattr(web_check, "search_wikipedia", offline)
     doc = Document()
     doc.add_paragraph(_WIKI)
-    from docxclean.mistake_finder import find_mistakes
+    from docxclean.check.finder import find_mistakes
     report = find_mistakes(doc, kinds=["copy"], fingerprint=False, spelling=False)
     web = web_check.check_online(report["paragraphs"], "ro")
     assert web["error"] and web["checked"] == 1 and not web["found"]
@@ -275,8 +275,8 @@ def test_internet_check_without_network_keeps_google_links(tmp_path, monkeypatch
 def test_own_words_are_not_marked_by_spelling():
     from docx import Document
 
-    from docxclean.mistake_finder import find_mistakes
-    from docxclean.settings import clean_words
+    from docxclean.check.finder import find_mistakes
+    from docxclean.workspace.settings import clean_words
     doc = Document()
     doc.add_paragraph("Sistemul folosește modulul docxclean și biblioteca zorbix.")
     def typos(words):

@@ -6,7 +6,7 @@ import os
 import pytest
 
 from docxclean import gui
-from docxclean.settings import Settings
+from docxclean.workspace.settings import Settings
 
 FIXTURES = os.path.join(os.path.dirname(__file__), "01_intrari")
 

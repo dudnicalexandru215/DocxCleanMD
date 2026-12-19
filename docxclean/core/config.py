@@ -27,7 +27,8 @@ def parse_part(blob: bytes):
 log = logging.getLogger("docxclean")
 
 # rădăcina proiectului (folderul cu main.py), nu folderul pachetului docxclean/
-PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# docxclean/core/config.py -> folderul proiectului, trei niveluri mai sus
+PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 __version__ = "2.0.0"
 # de aici se verifică versiunile noi (GitHub Releases)

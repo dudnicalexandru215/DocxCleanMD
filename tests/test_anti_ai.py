@@ -4,7 +4,7 @@ resturi de chat și șabloane necompletate."""
 from docx import Document
 
 import main as m
-from docxclean.ai_traces import scan_ai_traces
+from docxclean.check.ai_traces import scan_ai_traces
 
 
 def test_removes_glued_citeturn_markers():

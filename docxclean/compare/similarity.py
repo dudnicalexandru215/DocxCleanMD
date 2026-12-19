@@ -21,11 +21,11 @@ from datetime import datetime, timezone
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from .config import __version__
-from .homoglyphs import fold, main_script
-from .mistake_finder import _CSS, _body_paragraphs, _free_path, _run_text, cited_quote_spans
-from .rm_standard import _is_bibliography_heading, heading_level
-from .readers import open_document
+from ..check.finder import _CSS, _body_paragraphs, _free_path, _run_text, cited_quote_spans
+from ..clean.rm_standard import _is_bibliography_heading, heading_level
+from ..core.config import __version__
+from ..core.homoglyphs import fold, main_script
+from ..core.readers import open_document
 
 SHINGLE = 6            # cuvinte într-o secvență comparată
 HIGH_SHARE = 30        # % de la care perechea e „multe părți comune”

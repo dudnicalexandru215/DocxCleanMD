@@ -7,10 +7,10 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
-from ...config import TITLE_FIELDS
-from ...title_page import apply_title_page, title_page_lines
+from ...clean.title_page import apply_title_page, title_page_lines
+from ...core.config import TITLE_FIELDS
 from .. import theme
-from ..theme import C, PAD_PAGE, entry, label, option_menu
+from ..theme import PAD_PAGE, C, entry, label, option_menu
 from ..widgets import icon_button, page_title
 from .base import Page
 

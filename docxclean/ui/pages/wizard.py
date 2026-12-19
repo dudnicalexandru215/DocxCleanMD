@@ -10,7 +10,7 @@ import sys
 import customtkinter as ctk
 
 from ... import integration
-from ...config import log
+from ...core.config import log
 from .. import theme
 from ..theme import C, label
 from ..widgets import icon_button, style_tile

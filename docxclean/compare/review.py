@@ -12,7 +12,7 @@ import difflib
 
 from docx.text.paragraph import Paragraph
 
-from .readers import open_document
+from ..core.readers import open_document
 
 MAX_LEN = 2000   # paragrafe foarte lungi: comparare doar pe primele caractere
 

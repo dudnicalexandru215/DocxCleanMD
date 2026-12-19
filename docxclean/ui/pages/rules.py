@@ -3,9 +3,9 @@
 
 import customtkinter as ctk
 
-from ...mistake_finder import KINDS
-from ...settings import clean_min_words, clean_phrases, clean_words
-from ..theme import C, PAD_PAGE, entry, label, option_menu
+from ...check.finder import KINDS
+from ...workspace.settings import clean_min_words, clean_phrases, clean_words
+from ..theme import PAD_PAGE, C, entry, label, option_menu
 from ..widgets import card, icon_button, page_title, section
 from .base import Page
 

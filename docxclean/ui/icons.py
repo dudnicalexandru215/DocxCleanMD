@@ -11,7 +11,7 @@ import sys
 import customtkinter as ctk
 from PIL import Image
 
-from ..config import PROJECT_DIR, log
+from ..core.config import PROJECT_DIR, log
 from . import theme
 
 # numele din interfață -> fișierul Fluent

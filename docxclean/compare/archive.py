@@ -9,9 +9,9 @@ Nu caută pe internet.
 
 import os
 
-from .compare import _doc_words, _fuzzy_shingles, _shingles
-from .config import log
-from .groups import documents, list_groups, list_students, student_documents
+from ..core.config import log
+from ..workspace.groups import documents, list_groups, list_students, student_documents
+from .similarity import _doc_words, _fuzzy_shingles, _shingles
 
 ARCHIVE_DIR = "Arhiva"
 MAX_MATCHES = 10         # câte lucrări asemănătoare se arată

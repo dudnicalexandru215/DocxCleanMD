@@ -13,7 +13,7 @@ import unicodedata
 
 from lxml import etree
 
-from .config import log, parse_part
+from ..core.config import log, parse_part
 
 MIN_EDIT_MINUTES = 10       # sub atât, o lucrare de câteva pagini n-a fost scrisă în fișierul acesta
 _APP_PART = "/docProps/app.xml"

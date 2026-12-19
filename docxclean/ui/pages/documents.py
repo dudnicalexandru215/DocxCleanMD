@@ -13,17 +13,18 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
-from ... import archive, groups
-from ...config import log
-from ...mistake_finder import KINDS, check_file, verdict_line, write_batch_summary
-from ...pdf_export import export_pdf, word_available
-from ...pipeline import PROGRESS_STEPS, process_document_with_stats
-from ...readers import count_words
-from ...summary import summarize_changes
+from ...check.finder import KINDS, check_file, verdict_line, write_batch_summary
+from ...clean.pdf_export import export_pdf, word_available
+from ...clean.pipeline import PROGRESS_STEPS, process_document_with_stats
+from ...clean.summary import summarize_changes
+from ...compare import archive
+from ...core.config import log
+from ...core.readers import count_words
+from ...workspace import groups
 from .. import dialogs, theme
 from ..icons import icon
 from ..main_window import format_size
-from ..theme import C, PAD_PAGE, label
+from ..theme import PAD_PAGE, C, label
 from ..widgets import command_bar, icon_button, page_title, pill
 from .base import Page
 

@@ -8,11 +8,11 @@ import threading
 
 import customtkinter as ctk
 
-from ...batch import friendly_error
-from ...config import log
-from ...review import apply_review, diff_documents
+from ...clean.batch import friendly_error
+from ...compare.review import apply_review, diff_documents
+from ...core.config import log
 from .. import theme
-from ..theme import C, PAD_PAGE, label
+from ..theme import PAD_PAGE, C, label
 from ..widgets import empty_state, icon_button
 from .base import Page
 

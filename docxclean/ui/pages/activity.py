@@ -4,8 +4,8 @@ import os
 
 import customtkinter as ctk
 
-from ... import history
-from ..theme import C, PAD_PAGE
+from ...workspace import history
+from ..theme import PAD_PAGE, C
 from ..widgets import card, empty_state, icon_button, page_title, section
 from .base import Page
 

@@ -10,11 +10,11 @@ import os
 import sys
 import tkinter as tk
 
-from .batch import friendly_error
-from .config import PROJECT_DIR, __version__, log, setup_logging
-from .pipeline import expand_input_paths
+from .clean.batch import friendly_error
+from .clean.pipeline import expand_input_paths
+from .clean.summary import summarize_changes
+from .core.config import PROJECT_DIR, __version__, log, setup_logging
 from .single_instance import InstanceServer, send_to_running
-from .summary import summarize_changes
 from .ui.main_window import DndCTk, DocxCleanApp
 
 __all__ = ["DndCTk", "DocxCleanApp", "friendly_error", "main", "summarize_changes"]

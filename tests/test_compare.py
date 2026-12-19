@@ -5,10 +5,14 @@ import os
 import pytest
 from docx import Document
 from docx.oxml.ns import qn
+from docxclean.compare.similarity import (
+    compare_group,
+    compare_versions,
+    render_group_html,
+)
 
-from docxclean.compare import compare_group, compare_versions, render_group_html
-from docxclean.mistake_finder import check_file, verdict_line
-from docxclean.readers import _join_pdf_lines, open_document
+from docxclean.check.finder import check_file, verdict_line
+from docxclean.core.readers import _join_pdf_lines, open_document
 
 TITLE = ("Colegiul Tehnic Feroviar din Bălți, lucrare de laborator numărul trei "
          "la disciplina baze de date, grupa BD-001")

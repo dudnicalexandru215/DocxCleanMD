@@ -51,7 +51,7 @@ def test_broken_file_gives_message_without_internal_path(tmp_path):
 def test_web_modules_do_not_need_tk_or_windows():
     # build_site.py nu copiază gui.py și pdf_export.py: web_api nu are voie să le importe
     code = ("import sys, docxclean.web_api; "
-            "bad = [m for m in ('tkinter', 'customtkinter', 'docxclean.gui', 'docxclean.pdf_export') "
+            "bad = [m for m in ('tkinter', 'customtkinter', 'docxclean.gui', 'docxclean.clean.pdf_export') "
             "if m in sys.modules]; print(bad); sys.exit(1 if bad else 0)")
     run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                          cwd=os.path.dirname(os.path.dirname(__file__)))

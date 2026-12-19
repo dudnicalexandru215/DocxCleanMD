@@ -7,9 +7,12 @@ import threading
 import pytest
 from docx import Document
 
-from docxclean import batch, groups, history, integration, review
-from docxclean.mistake_finder import _phrase_marks
-from docxclean.settings import Settings, clean_phrases
+from docxclean import integration
+from docxclean.check.finder import _phrase_marks
+from docxclean.clean import batch
+from docxclean.compare import review
+from docxclean.workspace import groups, history
+from docxclean.workspace.settings import Settings, clean_phrases
 
 
 def _doc(path, paragraphs):
@@ -199,6 +202,7 @@ def test_second_launch_hands_its_files_to_the_first(monkeypatch):
     if sys.platform != "win32":
         pytest.skip("doar pe Windows")
     import time
+
     from docxclean import single_instance
     monkeypatch.setattr(single_instance, "_address",
                         lambda: rf"\\.\pipe\DocxCleanMD-test-{os.getpid()}")
@@ -227,7 +231,7 @@ _SHARED = ("Rețelele de calculatoare permit schimbul de date între dispozitive
 
 
 def test_archive_finds_last_years_work_but_not_the_students_own(tmp_path):
-    from docxclean import archive
+    from docxclean.compare import archive
     root = tmp_path / "DocxClean MD" / "Grupe"
     own = groups.create_student(str(root), "AA-01", "Ion")
     other = groups.create_student(str(root), "AA-01", "Ana")
@@ -257,7 +261,7 @@ def test_phone_archive_reports_positions_in_the_archive(tmp_path):
 
 
 def test_archive_result_goes_into_the_html_report_and_docx_copy(tmp_path):
-    from docxclean.mistake_finder import check_file
+    from docxclean.check.finder import check_file
     work = _doc(tmp_path / "w.docx", [_SHARED])
     summary = {"total": 100, "checked": 3,
                "matches": [{"name": "Arhiva/2025_referat.docx", "share": 100}]}
@@ -284,7 +288,7 @@ def test_phone_check_puts_the_archive_in_its_report(tmp_path):
 def test_spelling_setting_defaults_on_and_survives_reload():
     import json
 
-    from docxclean.settings import Settings
+    from docxclean.workspace.settings import Settings
     s = Settings({}, persist=False)
     assert s.get("finder", "spelling") is True
     s.set("finder", "spelling", False)
@@ -318,7 +322,7 @@ _LONG = ("Bazele de date relaționale păstrează informația în tabele legate 
 
 
 def test_group_compare_ignores_bibliography_and_cited_quotes(tmp_path):
-    from docxclean.compare import compare_group
+    from docxclean.compare.similarity import compare_group
     quote = "„" + _LONG + "” [1]."
     a = _doc(tmp_path / "a.docx", ["Lucrarea mea despre altceva complet.", quote,
                                    "Bibliografie", "Popescu I. Baze de date. Chișinău, 2020."])
@@ -328,14 +332,14 @@ def test_group_compare_ignores_bibliography_and_cited_quotes(tmp_path):
 
 
 def test_homoglyphs_do_not_hide_copied_text(tmp_path):
-    from docxclean.compare import compare_group
+    from docxclean.compare.similarity import compare_group
     a = _doc(tmp_path / "a.docx", [_LONG])
     b = _doc(tmp_path / "b.docx", [_LONG.replace("a", "а")])   # toate „a” chirilice
     assert compare_group([a, b])["pairs"][0]["share"] == 100
 
 
 def test_paraphrase_with_other_endings_and_order_is_found(tmp_path):
-    from docxclean.compare import compare_group
+    from docxclean.compare.similarity import compare_group
     a = _doc(tmp_path / "a.docx", [_LONG])
     b = _doc(tmp_path / "b.docx", ["Limbajul SQL permite interogarea rapidă a datelor stocate de "
                                    "aplicații moderne, iar baza de date relațională păstrează "
@@ -347,7 +351,7 @@ def test_paraphrase_with_other_endings_and_order_is_found(tmp_path):
 def test_archived_groups_leave_the_workspace_but_stay_in_the_archive(tmp_path):
     import zipfile
 
-    from docxclean import archive
+    from docxclean.compare import archive
     root = str(tmp_path / "DocxClean MD" / "Grupe")
     old = groups.create_student(root, "TI-2141", "Ion")
     new = groups.create_student(root, "TI-2241", "Ana")
@@ -393,7 +397,7 @@ def test_phone_check_takes_own_words(tmp_path):
 def test_own_words_survive_a_settings_reload():
     import json
 
-    from docxclean.settings import Settings
+    from docxclean.workspace.settings import Settings
     s = Settings({}, persist=False)
     s.set("rules", "words", ["Hanganu", "zorbix"], save=False)
     again = Settings(json.loads(json.dumps(s.data)), persist=False)
@@ -403,8 +407,8 @@ def test_own_words_survive_a_settings_reload():
 def test_file_properties_show_an_author_that_is_not_the_student(tmp_path):
     from docx import Document
 
-    from docxclean.file_info import same_person
-    from docxclean.mistake_finder import check_file
+    from docxclean.check.file_info import same_person
+    from docxclean.check.finder import check_file
     assert same_person("Hanganu S.", "Sergiu Hanganu") and not same_person("Ion Rusu", "Ana Lungu")
     path = tmp_path / "w.docx"
     doc = Document()
@@ -420,8 +424,8 @@ def test_file_properties_show_an_author_that_is_not_the_student(tmp_path):
 
 
 def test_short_text_gets_a_note_and_is_counted_before_checking(tmp_path):
-    from docxclean.mistake_finder import check_file
-    from docxclean.readers import count_words
+    from docxclean.check.finder import check_file
+    from docxclean.core.readers import count_words
     path = _doc(tmp_path / "w.docx", ["Doar câteva cuvinte aici."])
     assert count_words(path) == 4
     report = check_file(path, kinds=["typo"], spelling=False, min_words=300)
@@ -432,7 +436,7 @@ def test_short_text_gets_a_note_and_is_counted_before_checking(tmp_path):
 def test_themes_keep_each_students_works_apart(tmp_path):
     import pytest
 
-    from docxclean import archive
+    from docxclean.compare import archive
     root = str(tmp_path / "Grupe")
     for name in ("Ana", "Ion"):
         groups.create_student(root, "TI-2241", name)
@@ -473,7 +477,7 @@ def test_phone_check_reports_file_warnings_and_counts_words(tmp_path):
 
 
 def test_docx_parts_are_parsed_without_external_entities():
-    from docxclean.config import parse_part
+    from docxclean.core.config import parse_part
     evil = (b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]>'
             b'<r>&x;</r>')
     assert not (parse_part(evil).text or "")      # entitatea nu se citește din fișier

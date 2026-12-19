@@ -13,7 +13,7 @@ import sys
 import threading
 from ctypes import wintypes
 
-from ..config import PROJECT_DIR, log
+from ..core.config import PROJECT_DIR, log
 
 WM_APP_TRAY = 0x8000 + 1
 WM_CLOSE, WM_DESTROY, WM_COMMAND = 0x0010, 0x0002, 0x0111

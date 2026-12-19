@@ -14,8 +14,8 @@ import tkinter as tk
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES
 
-from ..config import log
-from ..readers import SUPPORTED_EXTS
+from ..core.config import log
+from ..core.readers import SUPPORTED_EXTS
 from . import theme
 from .icons import icon
 from .theme import C, label

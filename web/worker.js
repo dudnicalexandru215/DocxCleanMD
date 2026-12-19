@@ -28,7 +28,7 @@ async function init() {
     await micropip.install(new URL(`py/${wheel}`, self.location.href).href, { deps: false });
   }
   micropip.destroy();
-  // dicționarul românesc (docxclean/spelling.py îl caută în <proiect>/assets/dict)
+  // dicționarul românesc (docxclean/check/spelling.py îl caută în <proiect>/assets/dict)
   pyodide.FS.mkdirTree("/app/assets/dict");
   for (const name of site.dict) {
     const bytes = new Uint8Array(await (await fetch(`py/dict/${name}`)).arrayBuffer());
@@ -37,10 +37,12 @@ async function init() {
 
   // codul aplicației: aceleași module ca în versiunea de PC
   send("status", { text: "Se încarcă DocxClean MD" });
-  pyodide.FS.mkdirTree("/app/docxclean");
+  // modulele vin cu subpachetele lor: core/config.py, check/finder.py ...
   for (const name of site.modules) {
     const code = await (await fetch(`py/docxclean/${name}`)).text();
-    pyodide.FS.writeFile(`/app/docxclean/${name}`, code);
+    const path = `/app/docxclean/${name}`;
+    pyodide.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+    pyodide.FS.writeFile(path, code);
   }
   pyodide.runPython(`
 import sys

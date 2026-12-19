@@ -16,7 +16,7 @@ import threading
 from multiprocessing import AuthenticationError
 from multiprocessing.connection import Client, Listener
 
-from .config import log
+from .core.config import log
 
 AUTHKEY = b"DocxCleanMD-single-instance"
 MAX_MESSAGE = 64 * 1024

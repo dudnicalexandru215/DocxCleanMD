@@ -3,7 +3,7 @@
 from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
-from .ai_traces import (
+from ..check.ai_traces import (
     _accept_tracked_changes,
     _clean_ai_custom_properties,
     _clean_ai_hyperlinks,
@@ -11,10 +11,9 @@ from .ai_traces import (
     _clean_hidden_text,
     _clear_app_company_manager,
 )
-from .config import RUN_KEEP_TAGS, log
-from .rm_standard import _para_is_code, _strip_leading_manual_indent
-from .text_clean import clean_text
-from .xml_utils import (
+from ..core.config import RUN_KEEP_TAGS, log
+from ..core.text_clean import clean_text
+from ..core.xml_utils import (
     _clean_metadata,
     _clean_styles_with_effects,
     _clean_theme_and_fonts,
@@ -32,6 +31,7 @@ from .xml_utils import (
     iter_all_paragraphs,
     iter_all_tables,
 )
+from .rm_standard import _para_is_code, _strip_leading_manual_indent
 
 # ---------------------------------------------------------------------------
 # Pasul 1 — Curățare AI Slop & XML

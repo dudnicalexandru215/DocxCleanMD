@@ -12,10 +12,10 @@ from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
-from ..config import TITLE_FIELDS, log, log_file_path
-from ..mistake_finder import KINDS
-from ..pdf_export import word_available
-from ..profiles import LIMITS
+from ..check.finder import KINDS
+from ..clean.pdf_export import word_available
+from ..core.config import TITLE_FIELDS, log, log_file_path
+from ..core.profiles import LIMITS
 from .theme import (
     C,
     apply_scale,
@@ -294,7 +294,7 @@ class SettingsForms:
         self._show_folder()
 
     def _save_suffix(self, _event=None):
-        from ..pipeline import OutputOptions
+        from ..clean.pipeline import OutputOptions
         clean = OutputOptions(suffix=self.suffix_entry.get().strip()).clean_suffix()
         self.settings.set("output", "suffix", clean)
         self.suffix_entry.delete(0, "end")

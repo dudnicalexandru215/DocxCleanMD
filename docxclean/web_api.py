@@ -8,14 +8,8 @@ excepții, ca pagina să le poată arăta direct.
 import json
 import os
 
-from .ai_traces import format_ai_scan_report, scan_ai_traces
-from .archive import compare_with_archive
-from .compare import compare_versions as _compare_versions
-from .compare import render_group_html
-from .compare import compare_group as _compare_group
-from .config import TITLE_FIELDS, __version__, log
-from .groups import style_metrics, style_outliers
-from .mistake_finder import (
+from .check.ai_traces import format_ai_scan_report, scan_ai_traces
+from .check.finder import (
     KINDS,
     _append_notes,
     add_file_info,
@@ -25,15 +19,26 @@ from .mistake_finder import (
     render_html,
     verdict_line,
 )
-from .pipeline import PROGRESS_STEPS, process_document_with_stats
-from .profiles import BUILTIN_PROFILES, DEFAULT_PROFILE_ID, LIMITS, builtin_profile, \
-    profile_from_dict
-from .readers import count_words, open_document
-from .review import apply_review, diff_documents
-from .web_check import result_from, samples
-from .settings import clean_min_words, clean_phrases, clean_words
-from .summary import summarize_changes
-from .title_page import apply_title_page
+from .check.web_check import result_from, samples
+from .clean.pipeline import PROGRESS_STEPS, process_document_with_stats
+from .clean.summary import summarize_changes
+from .clean.title_page import apply_title_page
+from .compare.archive import compare_with_archive
+from .compare.review import apply_review, diff_documents
+from .compare.similarity import compare_group as _compare_group
+from .compare.similarity import compare_versions as _compare_versions
+from .compare.similarity import render_group_html
+from .core.config import TITLE_FIELDS, __version__, log
+from .core.profiles import (
+    BUILTIN_PROFILES,
+    DEFAULT_PROFILE_ID,
+    LIMITS,
+    builtin_profile,
+    profile_from_dict,
+)
+from .core.readers import count_words, open_document
+from .workspace.groups import style_metrics, style_outliers
+from .workspace.settings import clean_min_words, clean_phrases, clean_words
 
 _STEP_INDEX = {key: i for i, (key, _label) in enumerate(PROGRESS_STEPS)}
 

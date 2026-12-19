@@ -10,14 +10,12 @@ from docx.shared import Cm, Mm, Pt, RGBColor
 from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
-from .config import (
-    using_font,
+from ..core.config import (
     CAPTION_FIG_RE,
     CAPTION_RE,
     CAPTION_TAB_RE,
     CODE_FONT,
     CODE_FONT_RE,
-    doc_font,
     HEADING_JUNK_RE,
     HEADING_NUM_RE,
     HEADING_SKIP_RE,
@@ -26,10 +24,12 @@ from .config import (
     TITLE_PAGE_STYLE,
     TITLE_PAGE_WORDS,
     XML_SPACE,
+    doc_font,
     log,
+    using_font,
 )
-from .profiles import builtin_profile
-from .xml_utils import (
+from ..core.profiles import builtin_profile
+from ..core.xml_utils import (
     _clean_metadata,
     _clean_styles_with_effects,
     _clean_theme_and_fonts,

@@ -3,8 +3,7 @@ Separat de gui.py ca să o folosească și versiunea web (fără customtkinter).
 
 import os
 
-from .config import _PRESET_BY_ID
-
+from ..core.config import _PRESET_BY_ID
 
 
 def _count(n, one, many):

@@ -13,7 +13,7 @@ varianta portabilă. Toate cheile se scriu și se șterg doar sub numele nostru.
 import os
 import sys
 
-from .config import PROJECT_DIR, log
+from .core.config import PROJECT_DIR, log
 
 APP_KEY = "DocxCleanMD"
 PROG_ID = "DocxCleanMD.Document"

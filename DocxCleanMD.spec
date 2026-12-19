@@ -13,7 +13,7 @@ datas += [(os.path.join(FONTS, name), FONTS) for name in os.listdir(FONTS)]
 ICONS = os.path.join("assets", "icons")
 datas += [(os.path.join(ICONS, name), ICONS) for name in os.listdir(ICONS)
           if name.endswith((".png", ".txt"))]
-# dicționarul românesc Rospell pentru ortografie (docxclean/spelling.py) și licența lui
+# dicționarul românesc Rospell pentru ortografie (docxclean/check/spelling.py) și licența lui
 DICT = os.path.join("assets", "dict")
 datas += [(os.path.join(DICT, name), DICT) for name in os.listdir(DICT)]
 binaries = []

@@ -6,9 +6,9 @@ import zipfile
 
 import pytest
 
-from docxclean import formats, ocr
-from docxclean.readers import CHECK_EXTS, open_document
-from docxclean.rm_standard import _para_is_code, heading_level
+from docxclean.clean.rm_standard import _para_is_code, heading_level
+from docxclean.core import formats, ocr
+from docxclean.core.readers import CHECK_EXTS, open_document
 
 ODF_TEXT = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"
 ODF_OFFICE = "urn:oasis:names:tc:opendocument:xmlns:office:1.0"
@@ -132,7 +132,7 @@ def test_images_without_tesseract_say_what_to_install(tmp_path, monkeypatch):
 
 
 def test_own_reports_are_not_student_works(tmp_path):
-    from docxclean.groups import documents
+    from docxclean.workspace.groups import documents
     for name in ("lucrare.html", "lucrare_Verificare.html", "Comparare_grup_2.html",
                  "lucrare_Curat.docx", "lucrare.docx"):
         (tmp_path / name).write_bytes(b"x")

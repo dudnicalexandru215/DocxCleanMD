@@ -5,8 +5,14 @@ import os
 
 import customtkinter as ctk
 
-from ...compare import HIGH_SHARE, MIN_SHOWN, compare_group, compare_versions, write_group_report
-from ..theme import C, PAD_PAGE, label
+from ...compare.similarity import (
+    HIGH_SHARE,
+    MIN_SHOWN,
+    compare_group,
+    compare_versions,
+    write_group_report,
+)
+from ..theme import PAD_PAGE, C, label
 from ..widgets import card, command_bar, empty_state, icon_button, page_title
 from .base import Page
 

@@ -10,16 +10,16 @@ from docx import Document
 from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
-from .config import AI_BLUE_COLORS, HEADING_NUM_RE, log, parse_part
-from .rm_standard import _doc_has_toc, _run_font_name, heading_level
-from .text_clean import (
+from ..clean.rm_standard import _doc_has_toc, _run_font_name, heading_level
+from ..core.config import AI_BLUE_COLORS, HEADING_NUM_RE, log, parse_part
+from ..core.text_clean import (
     _AI_TRACKING_TOKENS,
     _MATH_ALNUM_MAP,
     _UNICODE_SPACE_CPS,
     AI_CITATION_RES,
     clean_text,
 )
-from .xml_utils import _run_has_image, _run_plain_text, _xml_on
+from ..core.xml_utils import _run_has_image, _run_plain_text, _xml_on
 
 # ---------------------------------------------------------------------------
 # Scanare AI (fără modificări) + curățare profundă a urmelor invizibile/ascunse
