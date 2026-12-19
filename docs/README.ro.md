@@ -107,7 +107,8 @@ de pornire”). Paginile sunt ca la PC, cu navigarea jos: Acasă, Curățare,
 Verificare, Grupe, iar în „Mai mult” Activitate, Reguli și Setări. Stilul
 (Windows 11/10/7/XP), tema și accentul se aleg în Setări. Grupele, studenții
 și lucrările lor stau pe telefon (IndexedDB), fiecare student cu dosarul lui.
-Lipsesc exportul PDF (are nevoie de Word) și citirea .pdf/.pptx.
+Lipsesc exportul PDF (are nevoie de Word), fișierele .ppt și scanările
+(au nevoie de PowerPoint și Tesseract); celelalte formate de la Verificare merg.
 
 ```
 python web/build_site.py
@@ -284,8 +285,17 @@ fundal decât restul (semn de copy-paste). Verdictul e scris simplu, de
 exemplu „Risc ridicat de text generat, 12 locuri marcate”. La mai multe
 documente se deschide `Verificare_rezumat.html`: un tabel cu verdictul și
 numărul de semne pe tipuri, cele mai riscante sus. Pe lângă formatele de
-la curățare se verifică și .pdf și .pptx (doar textul; amprenta .docx nu
-se verifică pentru ele).
+la curățare se verifică (doar textul; amprenta .docx nu se verifică pentru ele):
+- .pdf, .pptx, .odp, iar .ppt prin PowerPoint sau LibreOffice;
+- .html, .htm, .epub și caietele Jupyter .ipynb (codul rămâne bloc de cod);
+- .tex, fără comenzile LaTeX;
+- codul sursă (.py, .cs, .js, .java, .cpp, .sql, .php și altele) și .zip cu
+  proiectul întreg: fiecare fișier apare cu calea lui, iar `node_modules`,
+  `bin`, `obj`, `.git` și `venv` se sar; lucrările de laborator se compară
+  între studenți și cu arhiva;
+- scanările (PDF fără text) și pozele .png, .jpg, .tif prin
+  [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki), dacă e
+  instalat cu limbile română și rusă.
 
 Tot în modul Verificare sunt două comparări, fără internet:
 
@@ -386,7 +396,9 @@ docxclean\review.py             „Înainte și după”: schimbările curăță
 docxclean\groups.py             grupe și studenți: un folder pentru fiecare student
 docxclean\settings.py           settings.json cu versiune și migrarea setărilor vechi
 docxclean\profiles.py           profilurile de formatare (font, mărimi, margini)
-docxclean\readers.py            citirea .txt/.md/.pdf/.pptx și conversia .doc/.odt/.rtf
+docxclean\readers.py            citirea .txt/.md/.pdf/.pptx și conversia .doc/.odt/.rtf/.ppt
+docxclean\formats.py            .odt/.odp, .html, .epub, .ipynb, .tex, cod sursă și .zip
+docxclean\ocr.py                scanări și poze prin Tesseract
 docxclean\compare.py            compararea lucrărilor grupei și a două versiuni
 docxclean\batch.py              procesarea mai multor documente, comună modurilor
 assets\fonts\                   IBM Plex Sans (licență OFL) pentru interfață

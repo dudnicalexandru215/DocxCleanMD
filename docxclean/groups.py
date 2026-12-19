@@ -25,6 +25,9 @@ STYLE_DIFF = 0.35          # cu cât se poate abate o lucrare de media studentul
 _SENT_RE = re.compile(r"[.!?…]+\s+")
 _WORD_RE = re.compile(r"\w+", re.UNICODE)
 _BAD_NAME = re.compile(r'[<>:"/\\|?*]')
+# fișierele scrise de program lângă lucrări (rapoarte, copii curățate), cu _2, _3 la coadă
+_OWN_OUTPUT = re.compile(r"(_Verificare|_Curat|_Comparare|^Comparare_grup|^Verificare_rezumat)"
+                         r"(_\d+)?$")
 
 
 def default_root() -> str:
@@ -168,7 +171,7 @@ def student_dir(root, group, student) -> str:
 
 def documents(folder: str) -> list:
     """Lucrările studentului, cele mai noi primele. Fișierele noastre
-    (_Curat, _Verificare) nu sunt lucrări separate."""
+    (_Curat, _Verificare, rapoartele de comparare) nu sunt lucrări separate."""
     out = []
     try:
         names = os.listdir(folder)
@@ -178,7 +181,7 @@ def documents(folder: str) -> list:
         path = os.path.join(folder, name)
         stem, ext = os.path.splitext(name)
         if (os.path.isfile(path) and ext.lower() in CHECK_EXTS and not name.startswith("~$")
-                and not stem.endswith(("_Verificare", "_Curat"))):
+                and not _OWN_OUTPUT.search(stem)):
             out.append(path)
     return sorted(out, key=os.path.getmtime, reverse=True)
 

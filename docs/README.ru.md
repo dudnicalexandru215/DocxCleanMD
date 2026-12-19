@@ -96,8 +96,9 @@ npx cap open android
 что на ПК, с навигацией внизу: Acasă, Curățare, Verificare, Grupe, а в «Mai
 mult» Activitate, Reguli и Setări. Стиль (Windows 11/10/7/XP), тема и акцент
 выбираются в Setări. Группы, студенты и их работы хранятся на телефоне
-(IndexedDB), у каждого студента своя папка. Нет экспорта в PDF (нужен Word)
-и чтения .pdf/.pptx.
+(IndexedDB), у каждого студента своя папка. Нет экспорта в PDF (нужен Word),
+файлов .ppt и сканов (нужны PowerPoint и Tesseract); остальные форматы
+проверки работают.
 
 ```
 python web/build_site.py
@@ -265,8 +266,18 @@ Setări › Integrare cu Windows, без прав администратора:
 Вердикт пишется простым текстом, например «Risc ridicat de text generat,
 12 locuri marcate». Для нескольких документов открывается
 `Verificare_rezumat.html`: таблица с вердиктом и числом отметок по видам,
-самые рискованные сверху. Кроме форматов очистки проверяются .pdf и .pptx
-(только текст, отпечаток .docx для них не проверяется).
+самые рискованные сверху. Кроме форматов очистки проверяются
+(только текст, отпечаток .docx для них не проверяется):
+- .pdf, .pptx, .odp, а .ppt через PowerPoint или LibreOffice;
+- .html, .htm, .epub и блокноты Jupyter .ipynb (код остаётся блоком кода);
+- .tex без команд LaTeX;
+- исходный код (.py, .cs, .js, .java, .cpp, .sql, .php и другие) и .zip со
+  всем проектом: каждый файл идёт со своим путём, а `node_modules`, `bin`,
+  `obj`, `.git` и `venv` пропускаются; лабораторные сравниваются между
+  студентами и с архивом;
+- сканы (PDF без текста) и картинки .png, .jpg, .tif через
+  [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki), если он
+  установлен с румынским и русским языками.
 
 В режиме Verificare есть два сравнения, без интернета:
 
@@ -365,7 +376,9 @@ docxclean\review.py             «до и после»: изменения оч�
 docxclean\groups.py             группы и студенты: у каждого студента своя папка
 docxclean\settings.py           settings.json с версией и миграцией старых настроек
 docxclean\profiles.py           профили оформления (шрифт, размеры, поля)
-docxclean\readers.py            чтение .txt/.md/.pdf/.pptx и конвертация .doc/.odt/.rtf
+docxclean\readers.py            чтение .txt/.md/.pdf/.pptx и конвертация .doc/.odt/.rtf/.ppt
+docxclean\formats.py            .odt/.odp, .html, .epub, .ipynb, .tex, исходный код и .zip
+docxclean\ocr.py                сканы и картинки через Tesseract
 docxclean\compare.py            сравнение работ группы и двух версий
 docxclean\batch.py              обработка нескольких документов, общая для режимов
 assets\fonts\                   IBM Plex Sans (лицензия OFL) для интерфейса

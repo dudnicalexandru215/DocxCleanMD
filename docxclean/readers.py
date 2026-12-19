@@ -6,6 +6,10 @@ transformă întâi în unul:
 - .doc, .odt și .rtf prin Microsoft Word (COM, ca exportul PDF) sau, fără
   Word, prin LibreOffice în linie de comandă. Fișierul original nu se schimbă;
   conversia se face într-un folder temporar.
+Doar pentru Verificare și Comparare (textul, fără formatare):
+- .pdf, .pptx; .ppt prin PowerPoint sau LibreOffice;
+- .odp, .html, .htm, .epub, .ipynb, .tex, cod sursă și .zip cu proiectul (formats.py);
+- scanări și poze prin Tesseract OCR, dacă e instalat (ocr.py).
 """
 
 import io
@@ -19,17 +23,48 @@ from docx import Document
 from docx.shared import Pt
 
 from .config import log
+from .formats import (
+    CODE_EXTS,
+    code_blocks,
+    epub_blocks,
+    html_file_blocks,
+    ipynb_markdown,
+    odf_blocks,
+    pptx_text_from_zip,
+    tex_blocks,
+    zip_blocks,
+)
+from .ocr import IMAGE_EXTS, image_text, pdf_scan_text
 
 DOCX = ".docx"
 TEXT_EXTS = {".txt", ".md", ".markdown"}
 OFFICE_EXTS = {".doc", ".odt", ".rtf"}
 SUPPORTED_EXTS = {DOCX} | TEXT_EXTS | OFFICE_EXTS
-# doar pentru verificare și comparare: din pdf și pptx se ia textul, formatarea se pierde
-READ_ONLY_EXTS = {".pdf", ".pptx"}
+# doar pentru verificare și comparare: se ia textul, formatarea se pierde
+PRESENTATION_EXTS = {".pptx", ".ppt", ".odp"}
+WEB_EXTS = {".html", ".htm", ".epub"}
+READ_ONLY_EXTS = ({".pdf", ".ipynb", ".tex", ".zip"} | PRESENTATION_EXTS | WEB_EXTS
+                  | CODE_EXTS | IMAGE_EXTS)
 CHECK_EXTS = SUPPORTED_EXTS | READ_ONLY_EXTS
 
 CONVERT_TIMEOUT_S = 180
 _CODE_FONT = "Consolas"   # rm_standard recunoaște codul după fontul monospace
+
+# PowerPoint: fără fereastră (WithWindow = 0), doar citire, salvează ca .pptx (24)
+_PS_CONVERT_PPT = r"""
+$ErrorActionPreference = 'Stop'
+$app = New-Object -ComObject PowerPoint.Application
+try {
+    $app.DisplayAlerts = 1
+    $app.AutomationSecurity = 3
+    $prs = $app.Presentations.Open($env:DCX_SRC, -1, 0, 0)
+    $prs.SaveAs($env:DCX_OUT, 24)
+    $prs.Close()
+} finally {
+    $app.Quit()
+    [System.Runtime.InteropServices.Marshal]::ReleaseComObject($app) | Out-Null
+}
+"""
 
 # Word: deschide doar pentru citire, fără macrocomenzi și fără legături externe,
 # salvează ca .docx (wdFormatDocumentDefault = 16)
@@ -71,15 +106,51 @@ def open_document(path: str, text_only: bool = False):
                 f"Nu pot deschide documentul (posibil protejat cu parolă sau corupt): {e}") from e
     if ext in TEXT_EXTS:
         return text_to_document(_read_text(path), markdown=ext != ".txt")
+    if text_only and ext == ".odt":
+        # pentru verificare ajunge textul: fără Word, mai repede, și pe telefon
+        return blocks_to_document(odf_blocks(path))
     if ext in OFFICE_EXTS:
         return _office_to_document(path)
-    if text_only and ext == ".pdf":
-        return text_to_document(_pdf_text(path), markdown=False)
-    if text_only and ext == ".pptx":
-        return text_to_document(_pptx_text(path), markdown=False)
+    if text_only and ext in READ_ONLY_EXTS:
+        return _read_only_document(path, ext)
     allowed = CHECK_EXTS if text_only else SUPPORTED_EXTS
     raise ValueError("Formatul nu e suportat. Se pot deschide: "
                      + ", ".join(sorted(allowed)) + ".")
+
+
+def _read_only_document(path: str, ext: str):
+    if ext == ".pdf":
+        return text_to_document(_pdf_text(path), markdown=False)
+    if ext == ".pptx":
+        return text_to_document(_pptx_text(path), markdown=False)
+    if ext == ".ppt":
+        return text_to_document(_ppt_text(path), markdown=False)
+    if ext == ".ipynb":
+        return text_to_document(ipynb_markdown(path), markdown=True)
+    if ext in IMAGE_EXTS:
+        return text_to_document(image_text([path]), markdown=False)
+    readers = {".odp": odf_blocks, ".html": html_file_blocks, ".htm": html_file_blocks,
+               ".epub": epub_blocks, ".tex": tex_blocks, ".zip": zip_blocks}
+    return blocks_to_document(readers.get(ext, code_blocks)(path))
+
+
+def blocks_to_document(blocks):
+    """Blocurile din formats.py -> document; codul cu font monospace, ca rm_standard
+    și Mistake-Finder să-l recunoască (fără ortografie și diacritice în cod)."""
+    doc = Document()
+    for kind, text, level in blocks.items:
+        if kind == "h":
+            doc.add_heading(text, level=max(1, min(level, 3)))
+        elif kind == "li":
+            doc.add_paragraph(text, style="List Bullet")
+        elif kind == "code":
+            for line in text.split("\n"):
+                run = doc.add_paragraph().add_run(line.rstrip())
+                run.font.name = _CODE_FONT
+                run.font.size = Pt(10)
+        else:
+            doc.add_paragraph(text)
+    return doc
 
 
 def _pdf_text(path: str) -> str:
@@ -94,7 +165,7 @@ def _pdf_text(path: str) -> str:
         raise ValueError(f"Nu pot citi PDF-ul: {e}") from e
     text = _join_pdf_lines("\n\n".join(pages))
     if not text.strip():
-        raise ValueError("PDF-ul nu are text (probabil e scanat ca imagine).")
+        return pdf_scan_text(path)      # scanat: OCR, dacă Tesseract e instalat
     return text
 
 
@@ -115,8 +186,11 @@ def _join_pdf_lines(text: str) -> str:
 
 
 def _pptx_text(path: str) -> str:
-    from pptx import Presentation
-    from pptx.exc import PackageNotFoundError
+    try:
+        from pptx import Presentation
+        from pptx.exc import PackageNotFoundError
+    except ImportError:            # pe telefon python-pptx nu e: ajunge XML-ul diapozitivelor
+        return pptx_text_from_zip(path)
     try:
         prs = Presentation(path)
     except (PackageNotFoundError, KeyError, ValueError) as e:
@@ -248,6 +322,49 @@ def _libreoffice_exe():
 def converter_available() -> bool:
     from .pdf_export import word_available   # Word e doar pe Windows; web-ul nu-l încarcă
     return word_available() or _libreoffice_exe() is not None
+
+
+def _ppt_text(path: str) -> str:
+    """.ppt vechi: PowerPoint (fără fereastră) sau LibreOffice -> .pptx, apoi textul."""
+    from .pdf_export import _powershell_exe
+    with tempfile.TemporaryDirectory(prefix="docxclean_") as tmp:
+        out = os.path.join(tmp, "prezentare.pptx")
+        try:
+            if _powerpoint_available():
+                env = dict(os.environ, DCX_SRC=os.path.abspath(path), DCX_OUT=out)
+                subprocess.run([_powershell_exe(), "-NoProfile", "-NonInteractive",
+                                "-Command", _PS_CONVERT_PPT],
+                               env=env, capture_output=True, text=True,
+                               timeout=CONVERT_TIMEOUT_S,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            elif _libreoffice_exe():
+                src = os.path.join(tmp, "prezentare.ppt")
+                shutil.copyfile(path, src)
+                subprocess.run([_libreoffice_exe(), "--headless", "--convert-to", "pptx",
+                                "--outdir", tmp, src],
+                               capture_output=True, text=True, timeout=CONVERT_TIMEOUT_S,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            else:
+                raise ValueError("Pentru fișierele .ppt e nevoie de PowerPoint sau LibreOffice. "
+                                 "Salvează prezentarea ca .pptx și încearcă din nou.")
+        except subprocess.TimeoutExpired as e:
+            raise ValueError("Conversia prezentării a durat prea mult.") from e
+        if not os.path.isfile(out):
+            raise ValueError("Nu am putut deschide prezentarea .ppt. Salveaz-o ca .pptx.")
+        return _pptx_text(out)
+
+
+def _powerpoint_available() -> bool:
+    """PowerPoint înregistrat ca server COM (cheia PowerPoint.Application)."""
+    try:
+        import winreg
+    except ImportError:
+        return False
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, r"PowerPoint.Application\CLSID"))
+        return True
+    except OSError:
+        return False
 
 
 def _office_to_document(path: str):
