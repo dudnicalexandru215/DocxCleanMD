@@ -17,12 +17,12 @@ INCLUDETEXT, INCLUDEPICTURE sau LINK ar încărca fișiere și adrese din docume
 
 import os
 import subprocess
-import sys
 
 from docx import Document
 from docx.oxml.ns import qn
 
 from ..core.config import log
+from ..core.office import _powershell_exe, word_available
 
 # timp maxim pentru un document (Word pornește încet la prima rulare)
 PDF_TIMEOUT_S = 240
@@ -122,24 +122,6 @@ def _prepare_for_word(docx_path: str) -> int:
                          "creează automat: salvează-l din Word cu Fișier, Salvare ca PDF.")
     doc.save(docx_path)
     return locked
-
-
-def _powershell_exe() -> str:
-    """Cale absolută: un powershell.exe pus în folderul curent sau în PATH nu e luat."""
-    root = os.environ.get("SystemRoot", r"C:\Windows")
-    return os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-
-
-def word_available() -> bool:
-    """Word e înregistrat ca server COM (doar pe Windows)."""
-    if sys.platform != "win32":
-        return False
-    import winreg
-    try:
-        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, r"Word.Application\CLSID"):
-            return True
-    except OSError:
-        return False
 
 
 def export_pdf(docx_path: str, update_docx: bool = True) -> str:

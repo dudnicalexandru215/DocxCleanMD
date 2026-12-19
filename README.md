@@ -206,11 +206,13 @@ fără export PDF și fără .pdf/.pptx la intrare. Aplicația Android (`mobile/
 
 ## Structura proiectului
 
-Codul e împărțit pe ce face, iar dependențele merg într-o singură direcție:
-`core` nu știe de nimeni; `clean`, `check` și `compare` folosesc doar `core`
-(și `check` lista din `clean/compliance.py`); `workspace` stă peste ele;
-interfața de PC (`ui`) și telefonul (`web_api.py`) le apelează pe toate.
-Telefonul încarcă aceleași module Python, fără `ui`.
+Codul e împărțit pe ce face. `core` nu depinde de celelalte pachete: îl
+folosesc toate. Între `clean`, `check`, `compare` și `workspace` au rămas câteva
+legături, acolo unde o parte chiar o folosește pe alta: curățarea profundă ia
+urmele AI din `check/ai_traces.py`, verificarea arată rezultatul arhivei din
+`compare`, arhiva citește grupele din `workspace`. Interfața de PC (`ui`) și
+telefonul (`web_api.py`) le apelează pe toate; telefonul încarcă aceleași module
+Python, fără `ui`.
 
 ```
 main.py                         punctul de intrare (pornește interfața)
@@ -219,6 +221,7 @@ docxclean\core\                 citirea documentelor și utilitarele comune
   formats.py                    .odt/.odp, .html, .epub, .ipynb, .tex, cod sursă și .zip
   homoglyphs.py                 litere latine și chirilice amestecate
   ocr.py                        scanări și poze prin Tesseract
+  office.py                     Word și PowerPoint instalate, calea PowerShell
   paragraphs.py                 titluri, cod și bibliografie: citirea comună a paragrafelor
   profiles.py                   profilurile de formatare (font, mărimi, margini)
   readers.py                    citirea .txt/.md/.pdf/.pptx și conversia .doc/.odt/.rtf

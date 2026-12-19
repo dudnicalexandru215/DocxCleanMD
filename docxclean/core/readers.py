@@ -35,6 +35,7 @@ from .formats import (
     zip_blocks,
 )
 from .ocr import IMAGE_EXTS, image_text, pdf_scan_text
+from .office import _powerpoint_available, _powershell_exe, word_available
 
 DOCX = ".docx"
 TEXT_EXTS = {".txt", ".md", ".markdown"}
@@ -320,13 +321,11 @@ def _libreoffice_exe():
 
 
 def converter_available() -> bool:
-    from ..clean.pdf_export import word_available  # Word e doar pe Windows; web-ul nu-l încarcă
     return word_available() or _libreoffice_exe() is not None
 
 
 def _ppt_text(path: str) -> str:
     """.ppt vechi: PowerPoint (fără fereastră) sau LibreOffice -> .pptx, apoi textul."""
-    from ..clean.pdf_export import _powershell_exe
     with tempfile.TemporaryDirectory(prefix="docxclean_") as tmp:
         out = os.path.join(tmp, "prezentare.pptx")
         try:
@@ -354,21 +353,7 @@ def _ppt_text(path: str) -> str:
         return _pptx_text(out)
 
 
-def _powerpoint_available() -> bool:
-    """PowerPoint înregistrat ca server COM (cheia PowerPoint.Application)."""
-    try:
-        import winreg
-    except ImportError:
-        return False
-    try:
-        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, r"PowerPoint.Application\CLSID"))
-        return True
-    except OSError:
-        return False
-
-
 def _office_to_document(path: str):
-    from ..clean.pdf_export import _powershell_exe, word_available
     ext = os.path.splitext(path)[1].lower()
     with tempfile.TemporaryDirectory(prefix="docxclean_") as tmp:
         out = os.path.join(tmp, "document.docx")
