@@ -19,7 +19,12 @@ import threading
 from .config import PROJECT_DIR, log
 
 # în exe dicționarul stă lângă cod (DocxCleanMD.spec), ca fonturile din ui/theme.py
-DICT_PATH = os.path.join(getattr(sys, "_MEIPASS", PROJECT_DIR), "assets", "dict", "ro_RO")
+DICT_DIR = os.path.join(getattr(sys, "_MEIPASS", PROJECT_DIR), "assets", "dict")
+DICT_PATH = os.path.join(DICT_DIR, "ro_RO")
+# termenii IT în engleză (cspell, MIT), generați de tools/make_terms.py
+TERMS_PATH = os.path.join(DICT_DIR, "terms_tech.txt")
+# terminațiile românești puse cu cratimă după un termen străin: framework-ul, commit-urile
+RO_ENDINGS = {"ul", "ului", "uri", "urile", "urilor", "le", "lor", "lui", "a", "ii", "iile"}
 MIN_LEN = 3             # „și”, „o”, „e”: prea scurte ca să merite căutate
 MAX_SUGGESTED = 10      # sugestiile durează (~0,5 s fiecare): doar primele cuvinte primesc
 _WORD_RE = re.compile(r"[^\W\d_]+(?:[-'’][^\W\d_]+)*")
@@ -27,6 +32,7 @@ _SKIP_RE = re.compile(r"(?:https?://|www\.)\S+|\S+@\S+\.\w+", re.IGNORECASE)
 _CEDILLA = str.maketrans("şţŞŢ", "șțȘȚ")      # sedila are regula ei în mistake_finder
 
 _dictionary = None
+_terms = None
 _loaded = False
 _lock = threading.Lock()
 
@@ -45,6 +51,21 @@ def dictionary():
     return _dictionary
 
 
+def tech_terms() -> set:
+    """Termenii IT, cu litere mici; mulțime goală dacă fișierul lipsește."""
+    global _terms
+    with _lock:
+        if _terms is None:
+            try:
+                with open(TERMS_PATH, encoding="utf-8") as f:
+                    _terms = {line.strip().lower() for line in f
+                              if line.strip() and not line.startswith("#")}
+            except OSError:
+                log.warning("Lista termenilor IT nu s-a încărcat: %s", TERMS_PATH, exc_info=True)
+                _terms = set()
+    return _terms
+
+
 def _sentence_start(text: str, start: int) -> bool:
     before = text[:start].rstrip(" \t\"„«(–-")
     return not before or before[-1] in ".!?:…\n"
@@ -55,13 +76,24 @@ class Checker:
 
     def __init__(self, max_suggested: int = MAX_SUGGESTED):
         self.dict = dictionary()
+        self.terms = tech_terms()
         self.known = {}
         self.suggestions = {}
         self.max_suggested = max_suggested
 
+    def _plain(self, word: str) -> bool:
+        return bool(self.dict.lookup(word)) or word.lower() in self.terms
+
     def _ok(self, word: str) -> bool:
         if word not in self.known:
-            self.known[word] = bool(self.dict.lookup(word))
+            ok = self._plain(word)
+            if not ok and "-" in word:
+                # „framework-ul”, „python-docx”: fiecare parte cunoscută, iar după
+                # cratimă poate veni o terminație românească
+                *parts, last = word.split("-")
+                parts += [] if last.lower() in RO_ENDINGS else [last]
+                ok = all(self._plain(p) for p in parts)
+            self.known[word] = ok
         return self.known[word]
 
     def _suggest(self, word: str) -> str:

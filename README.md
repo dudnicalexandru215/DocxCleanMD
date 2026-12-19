@@ -279,4 +279,6 @@ MIT — vezi `LICENSE`.
 Componente cu licența lor, incluse în program: fontul IBM Plex Sans (OFL,
 `assets/fonts`), iconițele Fluent UI (MIT, `assets/icons`), dicționarul
 românesc Rospell 3.3.10 pentru ortografie (GPL 2.0 / LGPL 2.1 / MPL 1.1 la
-alegere, `assets/dict`) și biblioteca spylls (MPL 2.0).
+alegere, `assets/dict`), lista de termeni IT din cspell (MIT,
+`assets/dict/terms_tech.txt`, generată de `tools/make_terms.py`) și biblioteca
+spylls (MPL 2.0).

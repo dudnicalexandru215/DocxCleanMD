@@ -150,8 +150,9 @@ la Verificare și la Comparare.
    intră și în raportul HTML, și în copia .docx. Nu caută pe internet.
    **Ortografia:** „Greșeală de scriere” marchează și cuvintele care nu sunt în
    dicționarul românesc Rospell (cel din LibreOffice), cu o sugestie. Numele
-   proprii, abrevierile și adresele web se sar; termenii de specialitate pot
-   apărea ca necunoscuți. Ortografia se oprește separat în Reguli, de exemplu
+   proprii, abrevierile și adresele web se sar. Termenii IT în engleză
+   („markdown”, „middleware”, „commit-urile”) sunt cunoscuți dintr-o listă de
+   aproape 4 650 de termeni; alți termeni de specialitate pot apărea ca necunoscuți. Ortografia se oprește separat în Reguli, de exemplu
    pentru lucrări în rusă sau engleză.
 5. **Foaia de titlu**: formularul și pagina A4 alături, cu șabloane.
 6. **Reguli**: ce marchează verificarea și lista ta de expresii.

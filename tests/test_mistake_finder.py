@@ -133,3 +133,11 @@ def test_spelling_can_be_turned_off_without_turning_off_typos():
     assert any("exmplu" in m["message"] for m in on)
     assert not any("dicționar" in m["message"] for m in off)
     assert any("fără diacritice" in m["message"] for m in off)
+
+
+def test_spelling_knows_it_terms_and_romanian_endings_after_a_hyphen():
+    from docxclean.spelling import Checker
+    marks = Checker().marks("Am scris documentația în markdown, codul e pe github, iar "
+                            "middleware-ul verifică commit-urile din frontend-ului. "
+                            "Un framwork-ul greșit rămâne marcat.")
+    assert [m["message"].split("„")[1].split("”")[0] for m in marks] == ["framwork-ul"]
