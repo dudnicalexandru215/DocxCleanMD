@@ -281,7 +281,9 @@ def ipynb_markdown(path: str) -> str:
 
 
 _TEX_SECTION = re.compile(r"\\(chapter|section|subsection|subsubsection)\*?\{([^{}]*)\}")
-_TEX_CODE_ENVS = ("verbatim", "lstlisting", "minted")
+# o singură căutare pentru toate mediile de cod: str.find pe fiecare ar reciti
+# tot restul fișierului la fiecare bloc, dacă unul din medii lipsește
+_TEX_BEGIN = re.compile(r"\\begin\{(verbatim|lstlisting|minted)\}")
 # opțiunile de după \begin{lstlisting}[...] sau \begin{minted}{python}, ancorate la început
 _TEX_ENV_ARGS = re.compile(r"(?:\[[^\]\n]*\]|\{[^}\n]*\})*")
 _TEX_KEEP = re.compile(r"\\(?:textbf|textit|emph|underline|texttt|textsc|mbox|text)\{([^{}]*)\}")
@@ -298,11 +300,11 @@ def tex_blocks(path: str) -> Blocks:
     blocks = Blocks()
     pos = 0
     while True:
-        start, env = _next_code_env(tex, pos)
-        if start < 0:
+        begin = _TEX_BEGIN.search(tex, pos)
+        if begin is None:
             break
-        body = start + len(f"\\begin{{{env}}}")
-        body = _TEX_ENV_ARGS.match(tex, body).end()
+        start, env = begin.start(), begin.group(1)
+        body = _TEX_ENV_ARGS.match(tex, begin.end()).end()
         end = tex.find(f"\\end{{{env}}}", body)
         if end < 0:                                # fără sfârșit: restul e text obișnuit
             break
@@ -313,12 +315,6 @@ def tex_blocks(path: str) -> Blocks:
     if not blocks:
         raise ValueError("Fișierul .tex nu are text.")
     return blocks
-
-
-def _next_code_env(tex: str, pos: int):
-    found = [(tex.find(f"\\begin{{{env}}}", pos), env) for env in _TEX_CODE_ENVS]
-    found = [f for f in found if f[0] >= 0]
-    return min(found) if found else (-1, "")
 
 
 def _tex_text(tex: str, blocks: Blocks):

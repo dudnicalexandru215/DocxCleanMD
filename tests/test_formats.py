@@ -193,3 +193,11 @@ def test_huge_html_is_refused(tmp_path, monkeypatch):
     path.write_text("<p>" + "x" * 100 + "</p>", encoding="utf-8")
     with pytest.raises(ValueError, match="prea mare"):
         open_document(str(path), text_only=True)
+
+
+def test_latex_many_code_blocks_are_all_code(tmp_path):
+    path = tmp_path / "multe.tex"
+    path.write_text("\n".join(f"\\begin{{verbatim}}\nx{i}\n\\end{{verbatim}}" for i in range(3000)),
+                    encoding="utf-8")
+    texts = _texts(open_document(str(path), text_only=True))
+    assert len(texts) == 3000 and texts[-1] == "x2999"
