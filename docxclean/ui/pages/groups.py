@@ -397,7 +397,8 @@ class GroupsPage(Page):
             # arhiva fără dosarul studentului: versiunile lui de dinainte nu sunt copiere
             report = check_file(path, kinds=kinds, phrases=phrases,
                                 archive=lambda p: _archive(p, root, folder_of[p]),
-                                spelling=spelling, lang=lang_of[folder_of[path]])
+                                spelling=spelling, lang=lang_of[folder_of[path]],
+                                web=self.settings.get("finder", "web"))
             report["style"] = G.style_metrics(report_text(report))
             G.save_result(folder_of[path], path, report)
             return report

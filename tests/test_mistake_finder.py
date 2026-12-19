@@ -214,3 +214,59 @@ def test_report_says_when_and_how_it_was_checked(tmp_path):
     assert "Verificat pe " in page and "limba rusă" in page and "ortografia oprită" in page
     texts = [p.text for p in Document(report["docx_path"]).paragraphs]
     assert any(t.startswith("Verificat pe ") for t in texts)
+
+
+_WIKI = ("O rețea de calculatoare leagă o mulțime mai mică sau mai mare de calculatoare, astfel "
+         "încât un calculator poate accesa datele altui calculator.")
+
+
+def test_internet_check_marks_phrases_found_in_wikipedia(tmp_path, monkeypatch):
+    from docx import Document
+
+    from docxclean import web_check
+    from docxclean.mistake_finder import check_file
+    asked = []
+
+    def fake_search(phrase, lang="ro"):            # fără internet în teste
+        asked.append((phrase, lang))
+        return "Rețea de calculatoare" if phrase in _WIKI else ""
+
+    monkeypatch.setattr(web_check, "search_wikipedia", fake_search)
+    path = tmp_path / "w.docx"
+    doc = Document()
+    doc.add_heading("Introducere", level=1)
+    doc.add_paragraph(_WIKI)
+    doc.add_paragraph("Am scris eu această propoziție lungă despre proiectul meu de la colegiu, "
+                      "cu exemple din laborator.")
+    doc.add_heading("Bibliografie", level=1)
+    doc.add_paragraph("Popescu Ion, Rețele de calculatoare pentru începători, editura Tehnica, "
+                      "Chișinău, anul 2020, pagina 15.")
+    doc.save(path)
+    report = check_file(str(path), kinds=["copy"], spelling=False, web=True)
+    assert len(asked) == 2 and all(lang == "ro" for _p, lang in asked)   # fără bibliografie
+    marks = [m for p in report["paragraphs"] for m in p["marks"]]
+    assert any("Wikipedia" in m["message"] for m in marks)
+    with open(report["html_path"], encoding="utf-8") as f:
+        page = f.read()
+    assert "Caută în Google" in page and "google.com/search?q=%22" in page
+    assert "ro.wikipedia.org/wiki/Re%C8%9Bea_de_calculatoare" in page
+
+
+def test_internet_check_without_network_keeps_google_links(tmp_path, monkeypatch):
+    import urllib.error
+
+    from docx import Document
+
+    from docxclean import web_check
+
+    def offline(phrase, lang="ro"):
+        raise urllib.error.URLError("fără rețea")
+
+    monkeypatch.setattr(web_check, "search_wikipedia", offline)
+    doc = Document()
+    doc.add_paragraph(_WIKI)
+    from docxclean.mistake_finder import find_mistakes
+    report = find_mistakes(doc, kinds=["copy"], fingerprint=False, spelling=False)
+    web = web_check.check_online(report["paragraphs"], "ro")
+    assert web["error"] and web["checked"] == 1 and not web["found"]
+    assert web["samples"][0]["google"].startswith("https://www.google.com/search?q=")

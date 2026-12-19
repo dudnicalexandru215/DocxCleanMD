@@ -364,3 +364,17 @@ def test_archived_groups_leave_the_workspace_but_stay_in_the_archive(tmp_path):
     assert "TI-2141/Ion/referat.docx" in zipfile.ZipFile(path).namelist()
     groups.set_archived(root, "TI-2141", False)
     assert groups.list_groups(root) == ["TI-2141", "TI-2241"]
+
+
+def test_phone_internet_check_uses_titles_found_by_the_page(tmp_path):
+    import json
+
+    from docxclean.web_api import check, web_samples
+    text = ("O rețea de calculatoare leagă o mulțime mai mică sau mai mare de calculatoare, "
+            "astfel încât un calculator poate accesa datele altui calculator.")
+    work = _doc(tmp_path / "w.docx", [text])
+    found = json.loads(web_samples(work, "{}"))
+    assert found["lang"] == "ro" and len(found["samples"]) == 1
+    found["samples"][0]["title"] = "Rețea de calculatoare"      # ce a găsit pagina cu fetch
+    result = json.loads(check(work, json.dumps({"web": {"samples": found["samples"]}})))
+    assert "Wikipedia: Rețea de calculatoare" in result["html"] and result["total"] >= 1

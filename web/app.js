@@ -44,7 +44,7 @@ const HISTORY_KINDS = { clean: "Curățare", check: "Verificare", compare: "Comp
 const DEFAULTS = {
   style: "win11", theme: "light", accent: "stil",
   ai: true, deep: true, rm: true, toc: true, header: "",
-  profile: "ctf", custom: null, kinds: Object.keys(KIND_LABELS), phrases: [], spelling: true,
+  profile: "ctf", custom: null, kinds: Object.keys(KIND_LABELS), phrases: [], spelling: true, web: false,
 };
 const STYLES = ["win11", "win10", "win7", "xp"];
 const ACCENTS = ["stil", "verde", "albastru", "turcoaz", "grafit"];
@@ -460,6 +460,32 @@ function updateSummary() {
 const checkOptions = () => ({ kinds: settings.kinds, phrases: settings.phrases,
   spelling: settings.spelling !== false });
 
+// căutarea pe internet: câteva bucăți din lucrare, exact, în Wikipedia (docxclean/web_check.py).
+// Python alege bucățile, pagina face cererile (din worker nu se poate ieși pe internet mereu).
+async function wikiTitle(phrase, lang) {
+  const query = new URLSearchParams({ action: "query", list: "search", format: "json", origin: "*",
+    srsearch: `"${phrase}"`, srlimit: "1", srprop: "" });
+  const res = await fetch(`https://${lang}.wikipedia.org/w/api.php?${query}`);
+  if (!res.ok) throw new Error(`Wikipedia a răspuns ${res.status}`);
+  const hits = (await res.json()).query?.search || [];
+  return hits.length ? hits[0].title : "";
+}
+
+async function webFor(file, lang) {
+  if (!settings.web) return undefined;
+  const { result } = await request("web_samples", { file, options: { lang } });
+  let error = "";
+  for (const item of result.samples) {
+    if (error) break;
+    try {
+      item.title = await wikiTitle(item.phrase, result.lang);
+    } catch (err) {
+      error = `Wikipedia nu răspunde (${err.message}); bucățile se pot căuta manual în Google.`;
+    }
+  }
+  return { samples: result.samples, error };
+}
+
 // --- Curățare ---
 function cleanOptions() {
   const opts = { ai: settings.ai, deep: settings.deep, rm: settings.rm, toc: settings.toc, header: settings.header };
@@ -659,7 +685,8 @@ async function checkAll() {
       ? `Verific documentul ${i + 1} din ${files.length}` : "Caut greșelile și urmele AI";
     $("progress-bar").value = i / files.length;
     try {
-      const msg = await request("check", { file, options: checkOptions() });
+      const web = await webFor(file);
+      const msg = await request("check", { file, options: { ...checkOptions(), web } });
       rowState(i, count(msg.result.total, "loc", "locuri"), msg.result.total ? "" : "ok");
       reports.push({ file, msg });
     } catch (err) {
@@ -1043,8 +1070,9 @@ async function checkStudent() {
     try {
       // arhiva fără dosarul studentului: versiunile lui de dinainte nu sunt copiere
       const found = await archiveFor(docFile(doc), doc.studentId);
+      const web = await webFor(docFile(doc), lang);
       const { result: r } = await request("check", { file: docFile(doc),
-        options: { ...checkOptions(), archive: found, lang } });
+        options: { ...checkOptions(), archive: found, lang, web } });
       doc.result = { verdict_code: r.verdict_code, verdict: r.verdict, total: r.total, html: r.html,
         style: r.style, out_name: r.out_name, archive: found };
       await dbPut("docs", doc);
@@ -1201,6 +1229,17 @@ function renderRules() {
   });
   spell.append(spellInput, "Ortografia (dicționarul românesc)");
   box.append(spell);
+  // trimite câteva propoziții din lucrare la Wikipedia: de aceea e oprită până o pornește profesorul
+  const web = el("label", undefined, "check");
+  const webInput = el("input");
+  webInput.type = "checkbox";
+  webInput.checked = settings.web === true;
+  webInput.addEventListener("change", () => {
+    settings.web = webInput.checked;
+    saveSettings();
+  });
+  web.append(webInput, "Caută bucăți din lucrare în Wikipedia (pleacă pe internet)");
+  box.append(web);
   const select = $("phrase-kind");
   if (!select.options.length) {
     for (const [key, label] of Object.entries(KIND_LABELS)) select.append(new Option(label, key));

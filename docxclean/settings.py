@@ -49,7 +49,7 @@ DEFAULTS = {
               "header_text": ""},
     "output": {"folder": "", "suffix": DEFAULT_SUFFIX, "open_after": False},
     "title": {},
-    "finder": {"kinds": list(KINDS), "spelling": True},
+    "finder": {"kinds": list(KINDS), "spelling": True, "web": False},
     "check_updates": True,
 }
 
@@ -134,6 +134,7 @@ def migrate(raw) -> dict:
         if isinstance(finder.get("kinds"), list):
             s["finder"]["kinds"] = [k for k in KINDS if k in finder["kinds"]]
         s["finder"]["spelling"] = _bool(finder.get("spelling"), True)
+        s["finder"]["web"] = _bool(finder.get("web"), False)   # trimite bucăți de text pe internet
 
     # profil șters sau necunoscut -> cel implicit
     s["profile"] = get_profile(s["profile"], s["custom_profiles"]).id

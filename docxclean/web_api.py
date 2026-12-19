@@ -18,6 +18,7 @@ from .groups import style_metrics, style_outliers
 from .mistake_finder import (
     KINDS,
     _append_notes,
+    add_web_check,
     annotate_docx,
     find_mistakes,
     render_html,
@@ -28,6 +29,7 @@ from .profiles import BUILTIN_PROFILES, DEFAULT_PROFILE_ID, LIMITS, builtin_prof
     profile_from_dict
 from .readers import open_document
 from .review import apply_review, diff_documents
+from .web_check import result_from, samples
 from .settings import clean_phrases
 from .summary import summarize_changes
 from .title_page import apply_title_page
@@ -123,6 +125,20 @@ def _archive_option(found):
             "checked": int(found.get("checked", 0)), "matches": matches}
 
 
+def web_samples(path: str, options_json: str = "{}") -> str:
+    """Bucățile de căutat pe internet, pentru pagina de pe telefon:
+    {"lang", "samples": [{"para", "start", "end", "phrase"}]}."""
+    opts = json.loads(options_json or "{}")
+    try:
+        doc = open_document(path, text_only=True)
+        report = find_mistakes(doc, ["copy"], fingerprint=False, spelling=False,
+                               lang=opts.get("lang"))
+    except Exception as exc:
+        return _error(exc, path)
+    return json.dumps({"lang": report["lang"],
+                       "samples": samples(report["paragraphs"])}, ensure_ascii=False)
+
+
 def check(path: str, options_json: str = "{}") -> str:
     """Mistake-Finder: raportul HTML (îl arată pagina) și copia .docx cu comentarii."""
     opts = json.loads(options_json or "{}")
@@ -135,6 +151,11 @@ def check(path: str, options_json: str = "{}") -> str:
                                spelling=opts.get("spelling", True) is not False,
                                lang=opts.get("lang"))
         report["archive"] = _archive_option(opts.get("archive"))
+        if isinstance(opts.get("web"), dict):
+            # căutarea în Wikipedia o face pagina (fetch), aici vine doar rezultatul
+            web = opts["web"]
+            add_web_check(report, result_from(web.get("samples") or [], report["lang"],
+                                              web.get("error", "")))
         text = "\n".join(p.text for p in doc.paragraphs)
         page = render_html(report, os.path.basename(path))
         annotate_docx(doc, report)

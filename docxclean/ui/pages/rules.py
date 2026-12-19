@@ -41,6 +41,15 @@ class RulesPage(Page):
         if self.settings.get("finder", "spelling"):
             self.spelling.select()
         self.spelling.pack()
+        row = card(self.frame, self.fonts, "Căutare pe internet (Wikipedia)",
+                   "Câteva propoziții din lucrare se caută exact în Wikipedia; în raport fiecare "
+                   "are și un link „Caută în Google”. Bucățile acestea pleacă pe internet.")
+        self.web = ctk.CTkSwitch(row.right, text="", onvalue=1, offvalue=0, width=44,
+                                 progress_color=C["accent"], fg_color=C["border_ctrl"],
+                                 button_color=C["surface"], command=self.save_web)
+        if self.settings.get("finder", "web"):
+            self.web.select()
+        self.web.pack()
         self.kinds_error = ctk.CTkLabel(self.frame, text="", font=self.fonts.small,
                                         text_color=C["danger"], anchor="w")
         self.kinds_error.pack(fill="x", padx=PAD_PAGE)
@@ -103,6 +112,10 @@ class RulesPage(Page):
     def remove(self, text):
         self.settings.set("rules", "phrases", [p for p in self.phrases if p["text"] != text])
         self.refresh()
+        self.app.refresh_pages("check")
+
+    def save_web(self):
+        self.settings.set("finder", "web", bool(self.web.get()))
         self.app.refresh_pages("check")
 
     def save_spelling(self):

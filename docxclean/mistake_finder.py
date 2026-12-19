@@ -49,7 +49,8 @@ KINDS = {
 # (daltonism, raport tipărit alb-negru)
 UNDERLINES = {"ai": "solid", "ai_style": "dashed", "copy": "double", "typo": "dotted"}
 COMMENT_AUTHOR = "DocxClean MD"
-NOT_PLAGIARISM_NOTE = ("Verificarea nu compară textul cu internetul sau cu alte lucrări "
+NOT_PLAGIARISM_NOTE = ("Verificarea nu compară toată lucrarea cu internetul (doar câteva "
+                       "bucăți cu Wikipedia, dacă e pornit în Reguli) și nici cu alte lucrări "
                        "(lucrările unei grupe se compară cu butonul „Compară lucrările”). "
                        "„Semn de copiere” înseamnă doar că o bucată de text arată altfel "
                        "decât restul (font, culoare, fundal), cum rămâne după copy-paste.")
@@ -590,10 +591,40 @@ def _archive_lines(report: dict) -> list:
     return summary_lines(report["archive"])
 
 
+def add_web_check(report: dict, web: dict):
+    """Pune rezultatul căutării pe internet (web_check) în raport, cu semne la bucățile găsite."""
+    from .web_check import marks_for
+    report["web"] = web
+    if web and "copy" in report["kinds"]:
+        marks_for(report, web)
+        renumber(report)
+
+
+def _web_lines(report) -> list:
+    from .web_check import summary_lines
+    return summary_lines(report.get("web"))
+
+
+def _web_html(report) -> str:
+    web = report.get("web")
+    if not web:
+        return ""
+    rows = []
+    for item in web["samples"]:
+        where = (f'găsit în <a href="{html.escape(item["url"])}">Wikipedia: '
+                 f'{html.escape(item["title"])}</a>' if item.get("title") else "nu e în Wikipedia")
+        rows.append(f'<li>„{html.escape(item["phrase"])}”: {where}. '
+                    f'<a href="{html.escape(item["google"])}">Caută în Google</a></li>')
+    error = f'<p class="muted">{html.escape(web["error"])}</p>' if web.get("error") else ""
+    return (f"<h2>Internet</h2><p>{html.escape(_web_lines(report)[0])} Bucățile de mai jos se "
+            f"pot căuta și în Google, exact, între ghilimele.</p>{error}<ul>{''.join(rows)}</ul>")
+
+
 def _append_notes(doc, report: dict):
     """La finalul copiei .docx: setările verificării, arhiva și observațiile profesorului."""
     doc.add_paragraph(settings_line(report)).runs[0].italic = True
     for title, lines in (("Arhiva lucrărilor", _archive_lines(report)),
+                         ("Internet", _web_lines(report)),
                          ("Observațiile profesorului", report.get("teacher_notes") or [])):
         if lines:
             doc.add_paragraph(title).runs[0].bold = True
@@ -622,6 +653,7 @@ def render_html(report: dict, title: str) -> str:
     teacher = f"<h2>Observațiile profesorului</h2><ul>{teacher}</ul>" if teacher else ""
     found = "".join(f"<li>{html.escape(line)}</li>" for line in _archive_lines(report))
     found = f"<h2>Arhiva lucrărilor</h2><ul>{found}</ul>" if found else ""
+    found += _web_html(report)
     return f"""<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -724,10 +756,11 @@ def _free_path(path: str) -> str:
 
 
 def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None, archive=None,
-               spelling=True, lang=None) -> dict:
+               spelling=True, lang=None, web=False) -> dict:
     """Verifică un document și salvează <nume>_Verificare.html și .docx lângă
     el sau în out_dir (folderul pentru rezultate din Setări). archive(cale) dă
-    comparația cu arhiva lucrărilor (archive.archive_summary), care intră în raport."""
+    comparația cu arhiva lucrărilor (archive.archive_summary), care intră în raport.
+    web=True caută câteva bucăți în Wikipedia (web_check.py)."""
     from .readers import open_document
 
     doc = open_document(src_path, text_only=True)
@@ -735,6 +768,9 @@ def check_file(src_path: str, kinds=None, out_dir: str = "", phrases=None, archi
     report = find_mistakes(doc, kinds, fingerprint=is_docx, phrases=phrases, spelling=spelling,
                            lang=lang)
     report["archive"] = archive(src_path) if archive else None
+    if web:
+        from .web_check import check_online
+        add_web_check(report, check_online(report["paragraphs"], report["lang"]))
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
         base = os.path.join(out_dir, os.path.splitext(os.path.basename(src_path))[0])

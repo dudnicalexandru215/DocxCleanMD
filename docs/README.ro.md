@@ -147,7 +147,22 @@ la Verificare și la Comparare.
    (fără celelalte ale aceluiași student) și cu folderul
    `Documente\DocxClean MD\Arhiva`, unde se pun lucrările din anii trecuți
    (butonul „Arhiva lucrărilor” din Grupe îl creează și îl deschide). Rezultatul
-   intră și în raportul HTML, și în copia .docx. Nu caută pe internet.
+   intră și în raportul HTML, și în copia .docx. Bibliografia și citatele cu
+   trimitere la sursă nu se numără (ca în Turnitin). Pe lângă procentul textului
+   identic se vede și cel „reformulat”: aceleași cuvinte de conținut în altă
+   ordine sau cu alte terminații. Literele chirilice sau grecești care arată ca
+   cele latine („а” în loc de „a”) nu ascund copierea, iar în raport cuvintele
+   astfel scrise sunt marcate, la fel ca textul alb, ascuns sau de 1-2 pt.
+   **Grupe arhivate:** butonul „Arhivează” scoate grupa din lucru (pe PC și pe
+   telefon apare la „Arhivate”), dar lucrările ei se compară în continuare cu
+   cele noi, ca să se vadă o lucrare din anii trecuți predată din nou.
+   O grupă arhivată se poate readuce în lucru sau exporta ca .zip.
+   **Internet:** dacă e pornită în Reguli, câteva propoziții din lucrare se caută
+   exact în Wikipedia (română sau rusă, după limba lucrării), iar raportul are
+   pentru fiecare un link „Caută în Google”. Bucățile acestea pleacă pe
+   internet, de aceea opțiunea e oprită la instalare. Google nu are un API
+   gratuit, așa că acolo căutarea o face profesorul, cu un clic.
+   **Raportul** are data, versiunea programului și setările folosite.
    **Ortografia:** „Greșeală de scriere” marchează și cuvintele care nu sunt în
    dicționarul românesc Rospell (cel din LibreOffice), cu o sugestie. Numele
    proprii, abrevierile și adresele web se sar. Termenii IT în engleză
