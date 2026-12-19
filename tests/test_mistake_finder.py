@@ -57,7 +57,9 @@ def test_annotated_copy_keeps_text_and_has_one_comment_per_mark(tmp_path):
     before = [p.text for p in Document(str(src)).paragraphs]
     report = check_file(str(src))
     out = Document(report["docx_path"])
-    assert [p.text for p in out.paragraphs] == before
+    texts = [p.text for p in out.paragraphs]
+    assert texts[:len(before)] == before                 # textul lucrării neschimbat
+    assert len(texts) == len(before) + 1 and texts[-1].startswith("Verificat pe ")
     assert len(list(out.comments)) == report["total"]
     assert os.path.isfile(report["html_path"])
     assert Document(str(src)).paragraphs[0].text == before[0]   # originalul neatins
@@ -196,3 +198,19 @@ def test_hidden_text_is_marked():
     messages = [m["message"] for m in report["paragraphs"][0]["marks"]]
     assert any("text alb" in m for m in messages)
     assert any("2 pt" in m for m in messages)
+
+
+def test_report_says_when_and_how_it_was_checked(tmp_path):
+    from docx import Document
+
+    from docxclean.mistake_finder import check_file
+    path = tmp_path / "w.docx"
+    doc = Document()
+    doc.add_paragraph("Un text scurt.")
+    doc.save(path)
+    report = check_file(str(path), kinds=["typo"], spelling=False, lang="ru")
+    with open(report["html_path"], encoding="utf-8") as f:
+        page = f.read()
+    assert "Verificat pe " in page and "limba rusă" in page and "ortografia oprită" in page
+    texts = [p.text for p in Document(report["docx_path"]).paragraphs]
+    assert any(t.startswith("Verificat pe ") for t in texts)

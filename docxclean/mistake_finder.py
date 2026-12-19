@@ -16,6 +16,7 @@ import html
 import os
 import re
 from collections import Counter
+from datetime import datetime
 
 from docx.enum.text import WD_COLOR_INDEX
 from docx.oxml.ns import qn
@@ -418,6 +419,9 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True
     return {
         "kinds": [k for k in KINDS if k in wanted],
         "lang": lang,
+        # ca rezultatul să se poată repeta: când, cu ce versiune și cu ce setări
+        "checked_at": datetime.now().strftime("%d.%m.%Y %H:%M"),
+        "options": {"spelling": bool(speller), "phrases": len(phrases or [])},
         "paragraphs": out,
         "layout": _layout(doc),
         "counts": dict(counts),
@@ -456,6 +460,22 @@ _VERDICT_TITLES = {
     "none": "Nicio amprentă de generator",
     "na": "Amprenta generatorului nu s-a verificat",
 }
+
+_LANG_NAMES = {"ro": "română", "ru": "rusă"}
+
+
+def settings_line(report: dict) -> str:
+    """„Verificat pe 19.12.2026 14:30 cu DocxClean MD 2.0.0: limba română, ...”."""
+    opts = report.get("options") or {}
+    kinds = ", ".join(KINDS[k][0].lower() for k in report.get("kinds", KINDS))
+    parts = [f"limba {_LANG_NAMES.get(report.get('lang'), 'română')}", f"tipuri: {kinds}",
+             "ortografia " + ("pornită" if opts.get("spelling") else "oprită")]
+    if opts.get("phrases"):
+        parts.append(f"{opts['phrases']} expresii proprii")
+    when = report.get("checked_at", "")
+    return f"Verificat {('pe ' + when + ' ') if when else ''}cu DocxClean MD {__version__}: " \
+        + "; ".join(parts) + "."
+
 
 def verdict_line(report: dict) -> str:
     """Verdictul într-o propoziție, fără scoruri: „Risc ridicat de text generat,
@@ -571,7 +591,8 @@ def _archive_lines(report: dict) -> list:
 
 
 def _append_notes(doc, report: dict):
-    """La finalul copiei .docx: arhiva și observațiile profesorului, dacă sunt."""
+    """La finalul copiei .docx: setările verificării, arhiva și observațiile profesorului."""
+    doc.add_paragraph(settings_line(report)).runs[0].italic = True
     for title, lines in (("Arhiva lucrărilor", _archive_lines(report)),
                          ("Observațiile profesorului", report.get("teacher_notes") or [])):
         if lines:
@@ -613,7 +634,8 @@ def render_html(report: dict, title: str) -> str:
 <header>
   <h1>Verificare: {html.escape(title)}</h1>
   <p class="verdict">{html.escape(verdict_line(report))}</p>
-  <p class="muted">{report["words"]} cuvinte. Amprenta generatorului: {html.escape(report["verdict_ro"] or "nu s-a găsit")}. DocxClean MD {__version__}.</p>
+  <p class="muted">{report["words"]} cuvinte. Amprenta generatorului: {html.escape(report["verdict_ro"] or "nu s-a găsit")}.</p>
+  <p class="muted">{html.escape(settings_line(report))}</p>
   <ul class="legend">{legend}</ul>
   <p class="muted">{html.escape(NOT_PLAGIARISM_NOTE)}</p>
 </header>
