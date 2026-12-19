@@ -25,6 +25,7 @@ from .config import parse_part
 MAX_MEMBERS = 3000                 # fișiere într-o arhivă
 MAX_UNPACKED = 60 * 1024 * 1024    # octeți despachetați, în total (bombă zip)
 MAX_CODE_FILE = 512 * 1024         # un fișier de cod mai mare e de obicei generat sau o bibliotecă
+MAX_TEXT_FILE = 20 * 1024 * 1024   # .html, .ipynb, .tex citite întregi în memorie
 CODE_EXTS = {".py", ".cs", ".js", ".ts", ".jsx", ".tsx", ".java", ".kt", ".c", ".h", ".cpp",
              ".hpp", ".php", ".sql", ".css", ".scss", ".go", ".rb", ".vb", ".swift", ".dart",
              ".pas", ".xaml", ".sh", ".ps1"}
@@ -66,6 +67,15 @@ def _read_member(archive: zipfile.ZipFile, name: str) -> bytes:
         raise ValueError(f"În fișier lipsește partea {name}.") from e
 
 
+def _read_capped(path: str) -> bytes:
+    limit = MAX_TEXT_FILE
+    with open(path, "rb") as f:
+        raw = f.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError(f"Fișierul e prea mare pentru verificare (peste {limit // (1024 * 1024)} MB).")
+    return raw
+
+
 def _decode(raw: bytes) -> str:
     for encoding in ("utf-8-sig", "cp1250", "cp1251"):
         try:
@@ -100,9 +110,9 @@ def _odf_text(el) -> str:
     parts = [el.text or ""]
     for child in el:
         tag = child.tag
-        if tag == _q("text", "s"):
-            parts.append(" " * int(child.get(_q("text", "c"), "1") or 1))
-        elif tag in (_q("text", "tab"), _q("text", "line-break")):
+        # text:s c="N" înseamnă N spații; Blocks.add le strânge oricum într-unul,
+        # iar un N uriaș dintr-un fișier făcut anume ar umple memoria
+        if tag in (_q("text", "s"), _q("text", "tab"), _q("text", "line-break")):
             parts.append(" ")
         elif tag != _q("text", "note"):       # notele de subsol nu intră în textul paragrafului
             parts.append(_odf_text(child))
@@ -214,8 +224,7 @@ def html_blocks(html: str, blocks: Blocks = None) -> Blocks:
 
 
 def html_file_blocks(path: str) -> Blocks:
-    with open(path, "rb") as f:
-        blocks = html_blocks(_decode(f.read()))
+    blocks = html_blocks(_decode(_read_capped(path)))
     if not blocks:
         raise ValueError("Pagina nu are text.")
     return blocks
@@ -233,10 +242,18 @@ def epub_blocks(path: str) -> Blocks:
         base = posixpath.dirname(opf_path)
         items = {i.get("id"): i.get("href") for i in opf.iter(_q("opf", "item"))}
         blocks = Blocks()
+        seen, budget = set(), MAX_UNPACKED
         for ref in opf.iter(_q("opf", "itemref")):
             href = items.get(ref.get("idref"))
-            if href:
-                html_blocks(_decode(_read_member(archive, posixpath.join(base, href))), blocks)
+            name = posixpath.join(base, href) if href else ""
+            if not name or name in seen:      # același capitol de mai multe ori în spine
+                continue
+            seen.add(name)
+            raw = _read_member(archive, name)
+            budget -= len(raw)
+            if budget < 0:
+                raise ValueError("Cartea e prea mare pentru verificare.")
+            html_blocks(_decode(raw), blocks)
     if not blocks:
         raise ValueError("Cartea nu are text.")
     return blocks
@@ -246,11 +263,11 @@ def epub_blocks(path: str) -> Blocks:
 
 def ipynb_markdown(path: str) -> str:
     """Caietul Jupyter ca Markdown: celulele de cod între ``` (rezultatele nu intră)."""
-    with open(path, "rb") as f:
-        try:
-            notebook = json.loads(_decode(f.read()))
-        except ValueError as e:
-            raise ValueError(f"Caietul .ipynb nu e JSON valid: {e}") from e
+    raw = _read_capped(path)
+    try:
+        notebook = json.loads(_decode(raw))
+    except ValueError as e:
+        raise ValueError(f"Caietul .ipynb nu e JSON valid: {e}") from e
     parts = []
     for cell in notebook.get("cells", []) if isinstance(notebook, dict) else []:
         source = cell.get("source", "")
@@ -264,8 +281,9 @@ def ipynb_markdown(path: str) -> str:
 
 
 _TEX_SECTION = re.compile(r"\\(chapter|section|subsection|subsubsection)\*?\{([^{}]*)\}")
-_TEX_VERBATIM = re.compile(r"\\begin\{(verbatim|lstlisting|minted)\}(?:\[[^\]]*\]|\{[^}]*\})*"
-                           r"(.*?)\\end\{\1\}", re.S)
+_TEX_CODE_ENVS = ("verbatim", "lstlisting", "minted")
+# opțiunile de după \begin{lstlisting}[...] sau \begin{minted}{python}, ancorate la început
+_TEX_ENV_ARGS = re.compile(r"(?:\[[^\]\n]*\]|\{[^}\n]*\})*")
 _TEX_KEEP = re.compile(r"\\(?:textbf|textit|emph|underline|texttt|textsc|mbox|text)\{([^{}]*)\}")
 _TEX_COMMAND = re.compile(r"\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?(?:\{[^{}]*\})?")
 _TEX_LEVELS = {"chapter": 1, "section": 1, "subsection": 2, "subsubsection": 3}
@@ -273,21 +291,34 @@ _TEX_LEVELS = {"chapter": 1, "section": 1, "subsection": 2, "subsubsection": 3}
 
 def tex_blocks(path: str) -> Blocks:
     """LaTeX: titlurile din \\section, codul din verbatim/lstlisting, restul fără comenzi."""
-    with open(path, "rb") as f:
-        tex = _decode(f.read())
+    tex = _decode(_read_capped(path))
     if "\\begin{document}" in tex:
         tex = tex.split("\\begin{document}", 1)[1].split("\\end{document}", 1)[0]
     tex = re.sub(r"(?<!\\)%.*", "", tex)                   # comentariile
     blocks = Blocks()
     pos = 0
-    for m in _TEX_VERBATIM.finditer(tex):
-        _tex_text(tex[pos:m.start()], blocks)
-        blocks.add("code", m.group(2).strip("\n"))
-        pos = m.end()
+    while True:
+        start, env = _next_code_env(tex, pos)
+        if start < 0:
+            break
+        body = start + len(f"\\begin{{{env}}}")
+        body = _TEX_ENV_ARGS.match(tex, body).end()
+        end = tex.find(f"\\end{{{env}}}", body)
+        if end < 0:                                # fără sfârșit: restul e text obișnuit
+            break
+        _tex_text(tex[pos:start], blocks)
+        blocks.add("code", tex[body:end].strip("\n"))
+        pos = end + len(f"\\end{{{env}}}")
     _tex_text(tex[pos:], blocks)
     if not blocks:
         raise ValueError("Fișierul .tex nu are text.")
     return blocks
+
+
+def _next_code_env(tex: str, pos: int):
+    found = [(tex.find(f"\\begin{{{env}}}", pos), env) for env in _TEX_CODE_ENVS]
+    found = [f for f in found if f[0] >= 0]
+    return min(found) if found else (-1, "")
 
 
 def _tex_text(tex: str, blocks: Blocks):

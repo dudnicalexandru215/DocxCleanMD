@@ -163,3 +163,33 @@ def test_scanned_pdf_without_tesseract_explains(tmp_path, monkeypatch):
         writer.write(f)
     with pytest.raises(ValueError, match="scanat ca imagine.*Tesseract"):
         open_document(path, text_only=True)
+
+
+def test_odt_space_count_from_file_is_not_trusted(tmp_path):
+    path = _odf(tmp_path / "s.odt", '<text:p>a<text:s text:c="999999999"/>b</text:p>')
+    assert _texts(open_document(path, text_only=True)) == ["a b"]
+
+
+def test_epub_repeating_one_chapter_is_read_once(tmp_path):
+    container = ('<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+                 '<rootfile full-path="book.opf"/></rootfiles></container>')
+    opf = ('<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="a" href="a.xhtml"/>'
+           "</manifest><spine>" + '<itemref idref="a"/>' * 5000 + "</spine></package>")
+    path = _zip(tmp_path / "r.epub", {"META-INF/container.xml": container, "book.opf": opf,
+                                      "a.xhtml": "<p>Un capitol.</p>"})
+    assert _texts(open_document(path, text_only=True)) == ["Un capitol."]
+
+
+def test_latex_without_end_is_plain_text_and_fast(tmp_path):
+    path = tmp_path / "rupt.tex"
+    path.write_text("Început.\n\n" + "\\begin{verbatim} x\n" * 20000, encoding="utf-8")
+    texts = _texts(open_document(str(path), text_only=True))
+    assert texts[0] == "Început."
+
+
+def test_huge_html_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(formats, "MAX_TEXT_FILE", 50)
+    path = tmp_path / "mare.html"
+    path.write_text("<p>" + "x" * 100 + "</p>", encoding="utf-8")
+    with pytest.raises(ValueError, match="prea mare"):
+        open_document(str(path), text_only=True)
