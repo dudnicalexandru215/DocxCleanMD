@@ -6,7 +6,8 @@ import urllib.error
 from docx import Document
 from docx.shared import Pt
 
-from docxclean.check.finder import annotate_docx, check_file, find_mistakes, render_html
+from docxclean.check.finder import find_mistakes
+from docxclean.check.report import annotate_docx, check_file, render_html
 from docxclean.clean.pipeline import expand_docx_paths
 from docxclean.updates import newer_release, version_tuple
 
@@ -203,7 +204,7 @@ def test_hidden_text_is_marked():
 def test_report_says_when_and_how_it_was_checked(tmp_path):
     from docx import Document
 
-    from docxclean.check.finder import check_file
+    from docxclean.check.report import check_file
     path = tmp_path / "w.docx"
     doc = Document()
     doc.add_paragraph("Un text scurt.")
@@ -224,7 +225,7 @@ def test_internet_check_marks_phrases_found_in_wikipedia(tmp_path, monkeypatch):
     from docx import Document
 
     from docxclean.check import web_check
-    from docxclean.check.finder import check_file
+    from docxclean.check.report import check_file
     asked = []
 
     def fake_search(phrase, lang="ro"):            # fără internet în teste

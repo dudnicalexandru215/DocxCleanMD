@@ -12,7 +12,7 @@ from tkinter import filedialog
 
 import customtkinter as ctk
 
-from ...check.finder import check_file
+from ...check.report import check_file
 from ...compare.archive import HIGH_SHARE, archive_dir
 from ...compare.similarity import compare_group, compare_versions
 from ...core.readers import CHECK_EXTS

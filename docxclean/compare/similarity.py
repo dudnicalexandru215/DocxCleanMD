@@ -21,7 +21,8 @@ from datetime import datetime, timezone
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from ..check.finder import _CSS, _body_paragraphs, _free_path, _run_text, cited_quote_spans
+from ..check.finder import _body_paragraphs, _run_text, cited_quote_spans
+from ..check.report import _CSS, _free_path
 from ..clean.rm_standard import _is_bibliography_heading, heading_level
 from ..core.config import __version__
 from ..core.homoglyphs import fold, main_script

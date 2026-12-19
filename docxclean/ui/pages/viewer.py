@@ -9,7 +9,8 @@ import tkinter as tk
 
 import customtkinter as ctk
 
-from ...check.finder import KINDS, rewrite_outputs, verdict_line
+from ...check.finder import KINDS
+from ...check.report import rewrite_outputs, verdict_line
 from ...clean.pdf_export import export_pdf, word_available
 from .. import theme
 from ..theme import PAD_PAGE, C, label, option_menu

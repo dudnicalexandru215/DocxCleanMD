@@ -13,7 +13,8 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
-from ...check.finder import KINDS, check_file, verdict_line, write_batch_summary
+from ...check.finder import KINDS
+from ...check.report import check_file, verdict_line, write_batch_summary
 from ...clean.pdf_export import export_pdf, word_available
 from ...clean.pipeline import PROGRESS_STEPS, process_document_with_stats
 from ...clean.summary import summarize_changes

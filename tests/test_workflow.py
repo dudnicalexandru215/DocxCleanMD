@@ -261,7 +261,7 @@ def test_phone_archive_reports_positions_in_the_archive(tmp_path):
 
 
 def test_archive_result_goes_into_the_html_report_and_docx_copy(tmp_path):
-    from docxclean.check.finder import check_file
+    from docxclean.check.report import check_file
     work = _doc(tmp_path / "w.docx", [_SHARED])
     summary = {"total": 100, "checked": 3,
                "matches": [{"name": "Arhiva/2025_referat.docx", "share": 100}]}
@@ -408,7 +408,7 @@ def test_file_properties_show_an_author_that_is_not_the_student(tmp_path):
     from docx import Document
 
     from docxclean.check.file_info import same_person
-    from docxclean.check.finder import check_file
+    from docxclean.check.report import check_file
     assert same_person("Hanganu S.", "Sergiu Hanganu") and not same_person("Ion Rusu", "Ana Lungu")
     path = tmp_path / "w.docx"
     doc = Document()
@@ -424,7 +424,7 @@ def test_file_properties_show_an_author_that_is_not_the_student(tmp_path):
 
 
 def test_short_text_gets_a_note_and_is_counted_before_checking(tmp_path):
-    from docxclean.check.finder import check_file
+    from docxclean.check.report import check_file
     from docxclean.core.readers import count_words
     path = _doc(tmp_path / "w.docx", ["Doar câteva cuvinte aici."])
     assert count_words(path) == 4

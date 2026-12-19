@@ -5,13 +5,13 @@ import os
 import pytest
 from docx import Document
 from docx.oxml.ns import qn
+
+from docxclean.check.report import check_file, verdict_line
 from docxclean.compare.similarity import (
     compare_group,
     compare_versions,
     render_group_html,
 )
-
-from docxclean.check.finder import check_file, verdict_line
 from docxclean.core.readers import _join_pdf_lines, open_document
 
 TITLE = ("Colegiul Tehnic Feroviar din Bălți, lucrare de laborator numărul trei "

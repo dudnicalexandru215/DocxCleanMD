@@ -9,13 +9,12 @@ import json
 import os
 
 from .check.ai_traces import format_ai_scan_report, scan_ai_traces
-from .check.finder import (
-    KINDS,
+from .check.finder import KINDS, find_mistakes
+from .check.report import (
     _append_notes,
     add_file_info,
     add_web_check,
     annotate_docx,
-    find_mistakes,
     render_html,
     verdict_line,
 )
