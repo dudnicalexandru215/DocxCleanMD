@@ -299,7 +299,7 @@ class GroupsPage(Page):
                 sub += f" · în arhivă {found['total']}% (cel mai mult cu {best['name']})"
             row = card(box, self.fonts, os.path.basename(path), sub, icon_name="doc", pack=False)
             row.pack(fill="x", pady=(0, 4))
-            if path in outliers or found.get("total", 0) >= HIGH_SHARE:
+            if path in outliers or max(found.get("total", 0), found.get("fuzzy_total", 0)) >= HIGH_SHARE:
                 row.sub.configure(text_color=C["warning"])
             if result:
                 text, color, _r = RISK.get(result["verdict_code"], RISK["none"])

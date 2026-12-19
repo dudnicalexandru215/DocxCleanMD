@@ -978,7 +978,7 @@ function docRow(doc, outlier) {
   const found = doc.result?.archive;
   if (found?.matches.length) {
     body.append(el("span", `În arhivă ${found.total}%, cel mai mult cu ${found.matches[0].name}`,
-      (found.total >= ARCHIVE_HIGH ? "err" : "muted") + " small block"));
+      (Math.max(found.total, found.fuzzy_total ?? 0) >= ARCHIVE_HIGH ? "err" : "muted") + " small block"));
   }
   const side = el("span", undefined, "state");
   if (doc.result) {
@@ -1128,14 +1128,14 @@ async function archiveFor(file, skipStudentId) {
     const s = students.get(d.studentId);
     return [groups.get(s?.groupId), s?.name, d.name].filter(Boolean).join("/");
   };
-  return { total: result.total, checked: result.checked,
-    matches: result.matches.map((m) => ({ name: nameOf(docs[m.index]), share: m.share })) };
+  return { total: result.total, fuzzy_total: result.fuzzy_total, checked: result.checked,
+    matches: result.matches.map((m) => ({ name: nameOf(docs[m.index]), share: m.share, fuzzy: m.fuzzy })) };
 }
 
 function archiveLines(found) {
   if (!found.matches.length) return [`Nicio asemănare peste 5% cu cele ${count(found.checked, "lucrare", "lucrări")} din arhivă.`];
-  return [`${found.total}% din lucrare apare în arhivă (${count(found.checked, "lucrare", "lucrări")}).`,
-    ...found.matches.slice(0, 5).map((m) => `${m.share}%: ${m.name}`)];
+  return [`${found.total}% din lucrare apare în arhivă, ${found.fuzzy_total ?? found.total}% cu textul reformulat (${count(found.checked, "lucrare", "lucrări")}).`,
+    ...found.matches.slice(0, 5).map((m) => `${m.share}% (reformulat ${m.fuzzy ?? m.share}%): ${m.name}`)];
 }
 
 async function searchArchive() {
@@ -1148,7 +1148,7 @@ async function searchArchive() {
       result.replaceChildren(el("p", "Arhiva e goală: adaugă lucrări studenților în Grupe.", "muted"));
     } else {
       const [head, ...rest] = archiveLines(found);
-      result.replaceChildren(el("h3", head, found.total >= ARCHIVE_HIGH ? "err" : "ok"), list(rest),
+      result.replaceChildren(el("h3", head, Math.max(found.total, found.fuzzy_total ?? 0) >= ARCHIVE_HIGH ? "err" : "ok"), list(rest),
         el("p", "Se compară doar cu lucrările de pe acest telefon, nu cu internetul.", "muted small"));
       addHistory("compare", [files[0].name], head);
     }

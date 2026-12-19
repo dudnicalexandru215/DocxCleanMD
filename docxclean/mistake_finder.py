@@ -23,6 +23,7 @@ from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
 from .ai_traces import (
+    _hidden_run_reason,
     _AI_CAT_LABELS_RO,
     AI_PHRASE_PATTERNS,
     CHAT_RESIDUE_PATTERNS,
@@ -30,6 +31,7 @@ from .ai_traces import (
     scan_ai_traces_doc,
 )
 from .compliance import check_compliance
+from .homoglyphs import mixed_words
 from .config import CAPTION_FIG_RE, CAPTION_TAB_RE, __version__
 from .rm_standard import _para_is_code, heading_level
 from .spelling import Checker
@@ -191,14 +193,44 @@ def _text_marks(text: str, is_code: bool = False, lang: str = "ro") -> list:
     return marks
 
 
+_HIDDEN_MESSAGES = {
+    "vanish": "text ascuns (opțiunea „Ascuns” din Word): nu se vede, dar contează la cuvinte și la comparare",
+    "white_text": "text alb pe fundal alb: nu se vede la citire",
+    "tiny_font": "text cu font de cel mult 2 pt: nu se vede la citire",
+}
+
+
+def _hidden_marks(runs) -> list:
+    """Run-urile care nu se văd: alt truc contra verificării (umflă textul sau ascunde cuvinte)."""
+    out = []
+    for r, start, end in runs:
+        reason = _hidden_run_reason(r) if end > start else None
+        if reason:
+            out.append({"start": start, "end": end, "kind": "copy", "message": _HIDDEN_MESSAGES[reason]})
+    return out
+
+
+def _homoglyph_marks(text: str) -> list:
+    return [{"start": s, "end": e, "kind": "copy", "message": msg} for s, e, msg in mixed_words(text)]
+
+
+def _has_source(text: str, m) -> bool:
+    quoted = next(g for g in m.groups() if g)
+    return bool(_SOURCE_RE.search(text[m.end():m.end() + QUOTE_SOURCE_GAP]) or _SOURCE_RE.search(quoted))
+
+
+def cited_quote_spans(text: str) -> list:
+    """[(început, sfârșit)] citatelor cu trimitere la sursă: la comparare nu sunt copiere,
+    ca la „Exclude quotes” din Turnitin."""
+    return [(m.start(), m.end()) for m in _QUOTE_RE.finditer(text) if _has_source(text, m)]
+
+
 def _quote_marks(text: str) -> list:
     """Citatele lungi fără trimitere la sursă imediat după ele."""
     marks = []
     for m in _QUOTE_RE.finditer(text):
         quoted = next(g for g in m.groups() if g)
-        if len(quoted.split()) < QUOTE_MIN_WORDS:
-            continue
-        if _SOURCE_RE.search(text[m.end():m.end() + QUOTE_SOURCE_GAP]) or _SOURCE_RE.search(quoted):
+        if len(quoted.split()) < QUOTE_MIN_WORDS or _has_source(text, m):
             continue
         marks.append({"start": m.start(), "end": m.end(), "kind": "copy",
                       "message": "citat fără trimitere la sursă: adaugă [N] sau (Autor, an) după ghilimele"})
@@ -364,9 +396,9 @@ def find_mistakes(doc, kinds=None, fingerprint=True, phrases=None, spelling=True
     out = []
     for item in paragraphs:
         marks = _text_marks(item["text"], item["code"], lang) + copies.get(item["index"], []) \
-            + _link_marks(doc, item["para"]._p, item["runs"])
+            + _link_marks(doc, item["para"]._p, item["runs"]) + _hidden_marks(item["runs"])
         if not item["code"]:
-            marks += _phrase_marks(item["text"], phrases)
+            marks += _phrase_marks(item["text"], phrases) + _homoglyph_marks(item["text"])
             if not item["level"]:
                 marks += _quote_marks(item["text"])
             if speller is not None:

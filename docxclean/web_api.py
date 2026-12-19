@@ -115,10 +115,12 @@ def _archive_option(found):
     adus la forma din archive.archive_summary."""
     if not isinstance(found, dict):
         return None
-    matches = [{"name": str(m.get("name", "")), "share": int(m.get("share", 0))}
+    matches = [{"name": str(m.get("name", "")), "share": int(m.get("share", 0)),
+                "fuzzy": int(m.get("fuzzy", m.get("share", 0)))}
                for m in found.get("matches") or [] if isinstance(m, dict)]
-    return {"total": int(found.get("total", 0)), "checked": int(found.get("checked", 0)),
-            "matches": matches}
+    return {"total": int(found.get("total", 0)),
+            "fuzzy_total": int(found.get("fuzzy_total", found.get("total", 0))),
+            "checked": int(found.get("checked", 0)), "matches": matches}
 
 
 def check(path: str, options_json: str = "{}") -> str:
@@ -243,6 +245,8 @@ def compare_archive(paths_json: str) -> str:
     except Exception as exc:
         return _error(exc, path)
     where = {p: i for i, p in enumerate(others)}
-    return json.dumps({"total": result["total"], "checked": result["checked"],
-                       "matches": [{"index": where[m["path"]], "share": m["share"]}
-                                   for m in result["matches"]]}, ensure_ascii=False)
+    return json.dumps({"total": result["total"], "fuzzy_total": result["fuzzy_total"],
+                       "checked": result["checked"],
+                       "matches": [{"index": where[m["path"]], "share": m["share"],
+                                    "fuzzy": m["fuzzy"]} for m in result["matches"]]},
+                      ensure_ascii=False)

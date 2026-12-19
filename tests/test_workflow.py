@@ -253,7 +253,7 @@ def test_phone_archive_reports_positions_in_the_archive(tmp_path):
     same = _doc(tmp_path / "a.docx", [_SHARED])
     other = _doc(tmp_path / "b.docx", ["Cu totul alt subiect, alte fraze și alte idei aici scrise."])
     result = json.loads(compare_archive(json.dumps([work, other, same])))
-    assert result["matches"] == [{"index": 1, "share": 100}]
+    assert result["matches"] == [{"index": 1, "share": 100, "fuzzy": 100}]
 
 
 def test_archive_result_goes_into_the_html_report_and_docx_copy(tmp_path):
@@ -264,10 +264,11 @@ def test_archive_result_goes_into_the_html_report_and_docx_copy(tmp_path):
     report = check_file(work, out_dir=str(tmp_path / "out"), archive=lambda _p: summary)
     with open(report["html_path"], encoding="utf-8") as f:
         page = f.read()
-    assert "Arhiva lucrărilor" in page and "100%: Arhiva/2025_referat.docx" in page
+    line = "100% (reformulat 100%): Arhiva/2025_referat.docx"
+    assert "Arhiva lucrărilor" in page and line in page
     texts = _texts(report["docx_path"])
     assert "Arhiva lucrărilor" in texts
-    assert "100%: Arhiva/2025_referat.docx" in texts
+    assert line in texts
 
 
 def test_phone_check_puts_the_archive_in_its_report(tmp_path):
@@ -277,7 +278,7 @@ def test_phone_check_puts_the_archive_in_its_report(tmp_path):
     work = _doc(tmp_path / "w.docx", [_SHARED])
     found = {"total": 40, "checked": 2, "matches": [{"name": "AA-01/Ana/eseu.docx", "share": 40}]}
     result = json.loads(check(work, json.dumps({"archive": found})))
-    assert "40%: AA-01/Ana/eseu.docx" in result["html"]
+    assert "40% (reformulat 40%): AA-01/Ana/eseu.docx" in result["html"]
 
 
 def test_spelling_setting_defaults_on_and_survives_reload():
@@ -310,3 +311,34 @@ def test_phone_check_follows_the_group_language(tmp_path):
     work = _doc(tmp_path / "w.docx", ["Это курсовая работа — тире здесь правильное."])
     assert json.loads(check(work, json.dumps({"lang": "ru"})))["lang"] == "ru"
     assert json.loads(check(work, json.dumps({"lang": "ro"})))["lang"] == "ro"
+
+
+_LONG = ("Bazele de date relaționale păstrează informația în tabele legate prin chei, iar "
+         "limbajul SQL permite interogarea rapidă a datelor stocate de aplicațiile moderne.")
+
+
+def test_group_compare_ignores_bibliography_and_cited_quotes(tmp_path):
+    from docxclean.compare import compare_group
+    quote = "„" + _LONG + "” [1]."
+    a = _doc(tmp_path / "a.docx", ["Lucrarea mea despre altceva complet.", quote,
+                                   "Bibliografie", "Popescu I. Baze de date. Chișinău, 2020."])
+    b = _doc(tmp_path / "b.docx", ["Alt text scris de alt student, fără legătură.", quote,
+                                   "Bibliografie", "Popescu I. Baze de date. Chișinău, 2020."])
+    assert compare_group([a, b])["pairs"][0]["share"] == 0
+
+
+def test_homoglyphs_do_not_hide_copied_text(tmp_path):
+    from docxclean.compare import compare_group
+    a = _doc(tmp_path / "a.docx", [_LONG])
+    b = _doc(tmp_path / "b.docx", [_LONG.replace("a", "а")])   # toate „a” chirilice
+    assert compare_group([a, b])["pairs"][0]["share"] == 100
+
+
+def test_paraphrase_with_other_endings_and_order_is_found(tmp_path):
+    from docxclean.compare import compare_group
+    a = _doc(tmp_path / "a.docx", [_LONG])
+    b = _doc(tmp_path / "b.docx", ["Limbajul SQL permite interogarea rapidă a datelor stocate de "
+                                   "aplicații moderne, iar baza de date relațională păstrează "
+                                   "informațiile în tabelele legate prin cheile lor."])
+    pair = compare_group([a, b])["pairs"][0]
+    assert pair["share"] < 50 <= pair["fuzzy"]

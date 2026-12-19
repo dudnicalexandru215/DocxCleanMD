@@ -640,6 +640,7 @@ class CheckPage(DocumentsPage):
             self._list(box, "Structura lucrării", report["notes"], color="warning")
         lines = archive.summary_lines(report.get("archive"))
         if lines:
-            high = report["archive"]["total"] >= archive.HIGH_SHARE
+            found = report["archive"]
+            high = max(found["total"], found.get("fuzzy_total", 0)) >= archive.HIGH_SHARE
             self._list(box, "În arhiva lucrărilor", lines, color="danger" if high else "text")
         label(box, self.fonts, "", kind="small").pack(pady=4)

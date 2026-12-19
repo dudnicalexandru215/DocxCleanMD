@@ -22,7 +22,9 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 from .config import __version__
-from .mistake_finder import _CSS, _body_paragraphs, _free_path, _run_text
+from .homoglyphs import fold, main_script
+from .mistake_finder import _CSS, _body_paragraphs, _free_path, _run_text, cited_quote_spans
+from .rm_standard import _is_bibliography_heading, heading_level
 from .readers import open_document
 
 SHINGLE = 6            # cuvinte într-o secvență comparată
@@ -30,6 +32,7 @@ HIGH_SHARE = 30        # % de la care perechea e „multe părți comune”
 MIN_SHOWN = 5          # % sub care perechea nu se arată în detaliu
 MAX_DETAILED = 20      # perechi cu text evidențiat în raport
 AUTHOR = "DocxClean MD"
+BIB_TITLE_MAX = 60     # un paragraf mai lung care începe cu „Bibliografie” e text, nu titlu
 
 _WORD_RE = re.compile(r"\w+", re.UNICODE)
 
@@ -38,23 +41,36 @@ _WORD_RE = re.compile(r"\w+", re.UNICODE)
 # lucrările grupei între ele
 # ---------------------------------------------------------------------------
 
-def _norm(word: str) -> str:
-    """„Știința” și „stiinta” sunt același cuvânt: fără majuscule și diacritice."""
-    word = unicodedata.normalize("NFD", word.lower())
+def _norm(word: str, main: str = "") -> str:
+    """„Știința” și „stiinta” sunt același cuvânt: fără majuscule și diacritice.
+    Literele-dublură din alt alfabet („cаsa” cu „а” chirilic) devin cele din main."""
+    word = unicodedata.normalize("NFD", fold(word, main).lower())
     return "".join(c for c in word if unicodedata.category(c) != "Mn")
 
 
 def _doc_words(path: str) -> list:
-    """[(paragraf, cuvânt normalizat, început, sfârșit)] pentru tot textul."""
+    """[(paragraf, cuvânt normalizat, început, sfârșit)] pentru tot textul.
+    Bibliografia și citatele cu trimitere la sursă nu intră: sunt aceleași în
+    multe lucrări fără să fie copiere (ca „Exclude bibliography/quotes” din Turnitin)."""
     doc = open_document(path, text_only=True)
+    items = [(para, "".join(_run_text(r) for r in para._p.iter(qn("w:r"))))
+             for para, _in_table in _body_paragraphs(doc)]
+    main = main_script(" ".join(text for _p, text in items))
     paragraphs, words = [], []
-    for para, _in_table in _body_paragraphs(doc):
-        text = "".join(_run_text(r) for r in para._p.iter(qn("w:r")))
+    in_bibliography = False
+    for para, text in items:
         if not text.strip():
             continue
+        # titlul „Bibliografie” e des scris ca paragraf îngroșat, nu cu stil de titlu
+        if heading_level(para) == 1 or (len(text) < BIB_TITLE_MAX and _is_bibliography_heading(text)):
+            in_bibliography = _is_bibliography_heading(text)
         idx = len(paragraphs)
         paragraphs.append(text)
-        words += [(idx, _norm(m.group()), m.start(), m.end()) for m in _WORD_RE.finditer(text)]
+        if in_bibliography:
+            continue
+        cited = cited_quote_spans(text)
+        words += [(idx, _norm(m.group(), main), m.start(), m.end()) for m in _WORD_RE.finditer(text)
+                  if not any(a <= m.start() < b for a, b in cited)]
     return paragraphs, words
 
 
@@ -70,6 +86,39 @@ def _shingles(words) -> dict:
     return out
 
 
+# --- textul reformulat: aceleași cuvinte de conținut, cu alte terminații sau în altă ordine
+FUZZY = 4              # cuvinte de conținut într-o secvență reformulată
+STEM = 5               # „lucrarea”, „lucrării”, „lucrare” -> „lucra”
+_STOP = set("""si sau dar iar ca ce cu de din din la in pe pentru prin spre sub este sunt fi
+a al ai ale o un unei unui unor lui le lor se nu mai cel cea cei cele care acest aceasta
+aceste acesti acel acea fost fiind dupa intre asupra decat doar foarte poate pot sa ne
+и в во не что на с со как а но по из за от до для при это его ее их они она он мы вы
+был была были быть также который которая которые или же ли уже так только""".split())
+
+
+def _stem(word: str) -> str:
+    return word[:STEM]
+
+
+def _fuzzy_shingles(words) -> dict:
+    """mulțimea de FUZZY rădăcini de cuvinte de conținut -> indicii cuvintelor.
+    Ordinea și terminațiile nu contează, cuvintele de legătură se sar: așa se
+    găsește textul copiat și „reformulat” prin schimbarea ordinii sau a formei."""
+    content = [i for i, w in enumerate(words) if len(w[1]) > 2 and w[1] not in _STOP]
+    out = defaultdict(list)
+    for k in range(len(content) - FUZZY + 1):
+        idx = content[k:k + FUZZY]
+        if words[idx[0]][0] != words[idx[-1]][0]:
+            continue
+        out[frozenset(_stem(words[i][1]) for i in idx)].append(idx)
+    return out
+
+
+def fuzzy_share(keys_a: set, keys_b: set) -> int:
+    smaller = min(len(keys_a), len(keys_b))
+    return round(100 * len(keys_a & keys_b) / smaller) if smaller else 0
+
+
 def compare_group(paths) -> dict:
     """Compară fiecare lucrare cu fiecare. Secvențele care apar în cel puțin
     jumătate din lucrări (minim 3), de exemplu foaia de titlu sau enunțul
@@ -83,15 +132,16 @@ def compare_group(paths) -> dict:
             errors.append((path, str(e)))
             continue
         docs.append({"path": path, "paragraphs": paragraphs, "words": words,
-                     "shingles": _shingles(words)})
-    common = set()
+                     "shingles": _shingles(words), "fuzzy": _fuzzy_shingles(words)})
+    common, common_fuzzy = set(), set()
     if len(docs) >= 4:
         seen = defaultdict(int)
         for d in docs:
-            for key in d["shingles"]:
+            for key in itertools.chain(d["shingles"], d["fuzzy"]):
                 seen[key] += 1
         limit = max(3, len(docs) / 2)
-        common = {key for key, n in seen.items() if n >= limit}
+        common = {key for key, n in seen.items() if n >= limit and isinstance(key, tuple)}
+        common_fuzzy = {key for key, n in seen.items() if n >= limit and isinstance(key, frozenset)}
     pairs = []
     for a, b in itertools.combinations(docs, 2):
         keys_a = set(a["shingles"]) - common
@@ -99,17 +149,23 @@ def compare_group(paths) -> dict:
         shared = keys_a & keys_b
         smaller = min(len(keys_a), len(keys_b))
         share = round(100 * len(shared) / smaller) if smaller else 0
-        pairs.append({"a": a, "b": b, "share": share, "shared": shared})
+        fuzzy_a = set(a["fuzzy"]) - common_fuzzy
+        fuzzy_b = set(b["fuzzy"]) - common_fuzzy
+        pairs.append({"a": a, "b": b, "share": share, "shared": shared,
+                      "fuzzy": fuzzy_share(fuzzy_a, fuzzy_b), "shared_fuzzy": fuzzy_a & fuzzy_b})
     pairs.sort(key=lambda p: -p["share"])
     return {"docs": docs, "pairs": pairs, "errors": errors, "ignored": len(common)}
 
 
-def _covered(doc, shared) -> dict:
-    """paragraf -> [(început, sfârșit)] acoperite de secvențe comune."""
+def _covered(doc, shared, shared_fuzzy=()) -> dict:
+    """paragraf -> [(început, sfârșit)] acoperite de secvențe comune, identice sau reformulate."""
     hit = set()
     for key in shared:
         for start in doc["shingles"].get(key, ()):
             hit.update(range(start, start + SHINGLE))
+    for key in shared_fuzzy:
+        for idx in doc.get("fuzzy", {}).get(key, ()):
+            hit.update(idx)
     spans = defaultdict(list)
     for i in sorted(hit):
         para, _w, s, e = doc["words"][i]
@@ -120,8 +176,8 @@ def _covered(doc, shared) -> dict:
     return spans
 
 
-def _render_doc(doc, shared) -> str:
-    spans = _covered(doc, shared)
+def _render_doc(doc, shared, shared_fuzzy=()) -> str:
+    spans = _covered(doc, shared, shared_fuzzy)
     out = []
     for idx, text in enumerate(doc["paragraphs"]):
         if idx not in spans:
@@ -140,21 +196,22 @@ def render_group_html(result: dict) -> str:
     docs, pairs = result["docs"], result["pairs"]
     rows = []
     for i, p in enumerate(pairs):
-        level = "ridicat" if p["share"] >= HIGH_SHARE else ("" if p["share"] >= MIN_SHOWN else "slab")
+        top = max(p["share"], p.get("fuzzy", 0))
+        level = "ridicat" if top >= HIGH_SHARE else ("" if top >= MIN_SHOWN else "slab")
         name_a, name_b = (html.escape(os.path.basename(p[k]["path"])) for k in ("a", "b"))
         link = (f'<a href="#p{i}">{p["share"]}%</a>'
-                if p["share"] >= MIN_SHOWN and i < MAX_DETAILED else f"{p['share']}%")
+                if top >= MIN_SHOWN and i < MAX_DETAILED else f"{p['share']}%")
         rows.append(f'<tr class="{level}"><td>{name_a}</td><td>{name_b}</td>'
-                    f'<td class="num">{link}</td></tr>')
+                    f'<td class="num">{link}</td><td class="num">{p.get("fuzzy", 0)}%</td></tr>')
     details = []
     for i, p in enumerate(pairs[:MAX_DETAILED]):
-        if p["share"] < MIN_SHOWN:
-            break
+        if max(p["share"], p.get("fuzzy", 0)) < MIN_SHOWN:
+            continue
         name_a, name_b = (html.escape(os.path.basename(p[k]["path"])) for k in ("a", "b"))
         details.append(f"""<section class="pair" id="p{i}">
-  <h2>{name_a} și {name_b}: {p["share"]}% comun</h2>
-  <div class="cols"><div><h3>{name_a}</h3>{_render_doc(p["a"], p["shared"])}</div>
-  <div><h3>{name_b}</h3>{_render_doc(p["b"], p["shared"])}</div></div>
+  <h2>{name_a} și {name_b}: {p["share"]}% comun, {p.get("fuzzy", 0)}% și reformulat</h2>
+  <div class="cols"><div><h3>{name_a}</h3>{_render_doc(p["a"], p["shared"], p.get("shared_fuzzy", ()))}</div>
+  <div><h3>{name_b}</h3>{_render_doc(p["b"], p["shared"], p.get("shared_fuzzy", ()))}</div></div>
 </section>""")
     errors = "".join(f"<li>{html.escape(os.path.basename(path))}: {html.escape(msg)}</li>"
                      for path, msg in result["errors"])
@@ -184,12 +241,14 @@ h3 {{ font: 600 14px "Segoe UI", sans-serif; margin: 0 0 8px; }}
 <header>
   <h1>Comparare: {len(docs)} lucrări</h1>
   <p class="muted">Procentul arată cât din lucrarea mai scurtă se regăsește în cealaltă, în
-  secvențe de {SHINGLE} cuvinte identice (fără majuscule și diacritice).{ignored}
+  secvențe de {SHINGLE} cuvinte identice (fără majuscule și diacritice). „Și reformulat”
+  numără și bucățile cu aceleași {FUZZY} cuvinte de conținut în altă ordine sau cu alte
+  terminații.{ignored}
   Lucrările se compară doar între ele, nu cu internetul. DocxClean MD {__version__}.</p>
 </header>
 <section class="list">
-<table class="sum"><thead><tr><th>Lucrarea</th><th>Lucrarea</th><th>Comun</th></tr></thead>
-<tbody>{"".join(rows) or "<tr><td colspan='3'>Ai nevoie de cel puțin două lucrări.</td></tr>"}</tbody></table>
+<table class="sum"><thead><tr><th>Lucrarea</th><th>Lucrarea</th><th>Comun</th><th>Și reformulat</th></tr></thead>
+<tbody>{"".join(rows) or "<tr><td colspan='4'>Ai nevoie de cel puțin două lucrări.</td></tr>"}</tbody></table>
 {f"<h2>Nu s-au putut citi</h2><ul>{errors}</ul>" if errors else ""}
 </section>
 {"".join(details)}

@@ -168,3 +168,31 @@ def test_group_language_overrides_detection():
     report = find_mistakes(_ru_doc(), fingerprint=False, lang="ro", kinds=["ai_style"])
     assert report["lang"] == "ro"
     assert any("linie lungă" in m["message"] for p in report["paragraphs"] for m in p["marks"])
+
+
+def test_words_with_letters_from_another_alphabet_are_marked():
+    from docx import Document
+
+    from docxclean.mistake_finder import find_mistakes
+    doc = Document()
+    doc.add_paragraph("Rеțelele de cаlculatoare sunt importante.")     # „е” și „а” chirilice
+    doc.add_paragraph("Rețelele de calculatoare sunt importante.")
+    report = find_mistakes(doc, kinds=["copy"], fingerprint=False)
+    marked = [[p["text"][m["start"]:m["end"]] for m in p["marks"]] for p in report["paragraphs"]]
+    assert marked == [["Rеțelele", "cаlculatoare"], []]
+
+
+def test_hidden_text_is_marked():
+    from docx import Document
+    from docx.shared import Pt, RGBColor
+
+    from docxclean.mistake_finder import find_mistakes
+    doc = Document()
+    p = doc.add_paragraph("Text vizibil. ")
+    p.add_run("cuvinte albe").font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+    p.add_run(" și ")
+    p.add_run("minuscule").font.size = Pt(1)
+    report = find_mistakes(doc, kinds=["copy"], fingerprint=False)
+    messages = [m["message"] for m in report["paragraphs"][0]["marks"]]
+    assert any("text alb" in m for m in messages)
+    assert any("2 pt" in m for m in messages)
